@@ -50,7 +50,12 @@
     <Separator />
 
     <!-- Action buttons -->
-    <HBox spacing="10" alignment="CENTER_RIGHT">
+    <HBox spacing="10" alignment="CENTER_LEFT">
+        <Button fx:id="rateButton" text="⭐ Rate" onAction="#handleRate"
+                prefHeight="34" prefWidth="80" disable="true" />
+        <Button fx:id="reportButton" text="🚩 Report" onAction="#handleReport"
+                prefHeight="34" prefWidth="90" disable="true" />
+        <Region HBox.hgrow="ALWAYS" />
         <Button fx:id="applyButton" text="Download &amp; Apply" onAction="#handleApply"
                 styleClass="action-button" prefHeight="34" disable="true" />
         <Button text="Close" onAction="#handleClose" prefWidth="80" prefHeight="34" />

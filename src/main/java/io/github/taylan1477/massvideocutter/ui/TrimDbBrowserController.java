@@ -6,6 +6,8 @@ import javafx.application.Platform;
 import javafx.concurrent.Task;
 import javafx.fxml.FXML;
 import javafx.scene.control.*;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import org.slf4j.Logger;
@@ -15,7 +17,7 @@ import java.util.List;
 
 /**
  * Controller for the TrimDB Browser dialog.
- * Allows users to search, preview, and download trim recipes from the TrimDB server.
+ * Allows users to search, preview, download, rate and report trim recipes.
  */
 public class TrimDbBrowserController {
 
@@ -27,13 +29,14 @@ public class TrimDbBrowserController {
     @FXML private ListView<TrimRecipe> resultsListView;
     @FXML private ProgressIndicator loadingIndicator;
     @FXML private Button applyButton;
+    @FXML private Button rateButton;
+    @FXML private Button reportButton;
 
     private final TrimDbApiClient apiClient = new TrimDbApiClient();
     private TrimRecipe selectedRecipe;
 
     @FXML
     private void initialize() {
-        // Custom cell factory to display recipe info
         resultsListView.setCellFactory(lv -> new ListCell<>() {
             @Override
             protected void updateItem(TrimRecipe recipe, boolean empty) {
@@ -51,9 +54,15 @@ public class TrimDbBrowserController {
                     String desc = recipe.getDescription() != null ? recipe.getDescription() : "";
                     String contributor = recipe.getContributor() != null ? recipe.getContributor() : "Anonymous";
 
+                    // Build rating and download info
+                    String ratingStr = recipe.getRatingCount() > 0
+                            ? String.format("⭐ %.1f (%d)", recipe.getAverageRating(), recipe.getRatingCount())
+                            : "⭐ No ratings";
+                    String dlStr = "📥 " + recipe.getDownloadCount();
+
                     Label detailLabel = new Label(
-                            String.format("By: %s  |  Episodes: %d  |  %s",
-                                    contributor, recipe.getEpisodeCount(), desc)
+                            String.format("By: %s  |  Eps: %d  |  %s  %s  |  %s",
+                                    contributor, recipe.getEpisodeCount(), ratingStr, dlStr, desc)
                     );
                     detailLabel.getStyleClass().add("recipe-detail");
 
@@ -63,13 +72,15 @@ public class TrimDbBrowserController {
             }
         });
 
-        // Enable/disable apply button based on selection
+        // Enable/disable buttons based on selection
         resultsListView.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> {
             selectedRecipe = newVal;
-            applyButton.setDisable(newVal == null);
+            boolean hasSelection = newVal != null;
+            applyButton.setDisable(!hasSelection);
+            rateButton.setDisable(!hasSelection);
+            reportButton.setDisable(!hasSelection);
         });
 
-        // Allow searching with Enter key
         searchField.setOnAction(e -> handleSearch());
     }
 
@@ -118,9 +129,64 @@ public class TrimDbBrowserController {
         new Thread(searchTask, "trimdb-search").start();
     }
 
-    /**
-     * Returns the selected recipe so the caller (MainController) can apply it.
-     */
+    @FXML
+    private void handleRate() {
+        if (selectedRecipe == null || selectedRecipe.getId() == null) {
+            statusLabel.setText("⚠ Cannot rate: recipe has no server ID.");
+            return;
+        }
+
+        // Simple dialog: ask for 1-5 stars
+        ChoiceDialog<Integer> dialog = new ChoiceDialog<>(5, 1, 2, 3, 4, 5);
+        dialog.setTitle("Rate Recipe");
+        dialog.setHeaderText("Rate \"" + selectedRecipe.getSeries() + "\"");
+        dialog.setContentText("Your rating (1 = poor, 5 = excellent):");
+        dialog.getDialogPane().getStylesheets().add(
+                getClass().getResource("/io/github/taylan1477/massvideocutter/css/style.css").toExternalForm());
+
+        dialog.showAndWait().ifPresent(score -> {
+            long id = selectedRecipe.getId();
+            new Thread(() -> {
+                try {
+                    apiClient.rateRecipe(id, score);
+                    Platform.runLater(() -> statusLabel.setText("✓ Rated " + score + " stars — thank you!"));
+                } catch (Exception ex) {
+                    logger.error("TrimDB rate failed", ex);
+                    Platform.runLater(() -> statusLabel.setText("⚠ Rating failed: " + ex.getMessage()));
+                }
+            }, "trimdb-rate").start();
+        });
+    }
+
+    @FXML
+    private void handleReport() {
+        if (selectedRecipe == null || selectedRecipe.getId() == null) {
+            statusLabel.setText("⚠ Cannot report: recipe has no server ID.");
+            return;
+        }
+
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                "Report \"" + selectedRecipe.getSeries() + "\" as having incorrect timings?",
+                ButtonType.YES, ButtonType.NO);
+        confirm.setTitle("Report Recipe");
+        confirm.setHeaderText(null);
+        confirm.getDialogPane().getStylesheets().add(
+                getClass().getResource("/io/github/taylan1477/massvideocutter/css/style.css").toExternalForm());
+
+        confirm.showAndWait().filter(btn -> btn == ButtonType.YES).ifPresent(btn -> {
+            long id = selectedRecipe.getId();
+            new Thread(() -> {
+                try {
+                    apiClient.reportRecipe(id);
+                    Platform.runLater(() -> statusLabel.setText("✓ Recipe reported. Thank you for the feedback!"));
+                } catch (Exception ex) {
+                    logger.error("TrimDB report failed", ex);
+                    Platform.runLater(() -> statusLabel.setText("⚠ Report failed: " + ex.getMessage()));
+                }
+            }, "trimdb-report").start();
+        });
+    }
+
     public TrimRecipe getSelectedRecipe() {
         return selectedRecipe;
     }
@@ -130,6 +196,10 @@ public class TrimDbBrowserController {
     @FXML
     private void handleApply() {
         if (selectedRecipe != null) {
+            // Fire-and-forget: increment download counter on server
+            if (selectedRecipe.getId() != null) {
+                apiClient.incrementDownload(selectedRecipe.getId());
+            }
             applied = true;
             closeDialog();
         }

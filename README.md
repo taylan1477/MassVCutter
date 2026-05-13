@@ -219,6 +219,8 @@ User filenames may differ. TrimDB matches episodes by:
 - **Auto-Match** - Match your files to recipe episodes automatically  
 - **Rating System** - Upvote accurate recipes
 - **Report Errors** - Flag incorrect timings
+- **User Profiles (WIP)** - Login via Google, set avatars and bios
+- **Gamification (WIP)** - Earn ranks like "Arşiv Ustası" and compete in leaderboards
 
 > 📋 **See [TrimDB Implementation Plan](docs/TRIMDB_ROADMAP.md) for technical details**
 

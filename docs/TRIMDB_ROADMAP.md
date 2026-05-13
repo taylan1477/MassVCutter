@@ -195,7 +195,20 @@ public class EpisodeMatcher {
 
 ---
 
-### Phase 5: Advanced Matching
+### Phase 5: User Accounts & Gamification (Auth & Stats)
+
+| Feature | Description | Priority |
+|---------|-------------|----------|
+| **Part 1: Auth & Telemetry MVP** | Google OAuth2 Login, basic backend telemetry (total trims, time saved), simple Login UI | P0 |
+| **Part 2: Rich Profiles & Leaderboards** | User Avatars, Bios, Titles (e.g. "Arşiv Ustası"), Top Recipe Creators & Top Trimmers Leaderboards | P1 |
+
+#### Phase 5 Strategy
+- **Part 1 (Pre-Launch):** Secure the backend with Google OAuth2. Start collecting valuable telemetry anonymously or tied to basic accounts.
+- **Part 2 (Post-Launch Update):** Introduce gamification elements to keep the community engaged, rewarding top contributors with cosmetics and ranks.
+
+---
+
+### Phase 6: Advanced Matching
 
 | Feature | Description |
 |---------|-------------|
@@ -262,7 +275,8 @@ public class EpisodeMatcher {
 | Phase 2: Episode Matching | 2 weeks | v1.2.0 |
 | Phase 3: Cloud Backend | 4 weeks | v2.0.0 |
 | Phase 4: Community Features | 3 weeks | v2.1.0 |
-| Phase 5: Advanced Matching | Ongoing | v2.x |
+| Phase 5: Auth & Gamification | 3 weeks | v2.2.0 |
+| Phase 6: Advanced Matching | Ongoing | v2.x |
 
 ---
 

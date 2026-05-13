@@ -136,22 +136,68 @@ public class TrimDbApiClient {
     }
 
     /**
-     * Quick connectivity check — tries to reach the server.
+     * Increment the download counter for a recipe (call after "Download & Apply").
      */
-    public boolean isServerReachable() {
+    public void incrementDownload(long id) {
         try {
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(baseUrl + "/api/recipes"))
-                    .timeout(Duration.ofSeconds(3))
-                    .header("Accept", "application/json")
-                    .GET()
+                    .uri(URI.create(baseUrl + "/api/recipes/" + id + "/download"))
+                    .timeout(TIMEOUT)
+                    .POST(HttpRequest.BodyPublishers.noBody())
                     .build();
-            HttpResponse<Void> response = httpClient.send(request, HttpResponse.BodyHandlers.discarding());
-            return response.statusCode() == 200;
+            httpClient.sendAsync(request, HttpResponse.BodyHandlers.discarding());
         } catch (Exception e) {
-            logger.warn("TrimDB server not reachable at {}: {}", baseUrl, e.getMessage());
-            return false;
+            logger.warn("TrimDB incrementDownload failed for id {}: {}", id, e.getMessage());
         }
+    }
+
+    /**
+     * Submit a 1-5 star rating for a recipe.
+     */
+    public void rateRecipe(long id, int score) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(baseUrl + "/api/recipes/" + id + "/rate?score=" + score))
+                .timeout(TIMEOUT)
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() != 200) {
+            logger.error("TrimDB rateRecipe failed for id {}: {}", id, response.body());
+        }
+    }
+
+    /**
+     * Report a recipe as having incorrect timings.
+     */
+    public void reportRecipe(long id) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(baseUrl + "/api/recipes/" + id + "/report"))
+                .timeout(TIMEOUT)
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() != 200) {
+            logger.error("TrimDB reportRecipe failed for id {}: {}", id, response.body());
+        }
+    }
+
+    /**
+     * Fetch popular recipes (top by downloads + ratings, merged).
+     */
+    public List<TrimRecipe> getPopularRecipes() throws IOException, InterruptedException {
+        String url = baseUrl + "/api/recipes/popular";
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .timeout(TIMEOUT)
+                .header("Accept", "application/json")
+                .GET()
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 200) {
+            return mapper.readValue(response.body(), new TypeReference<List<TrimRecipe>>() {});
+        }
+        logger.error("TrimDB getPopularRecipes failed: {}", response.body());
+        return Collections.emptyList();
     }
 
     public String getBaseUrl() {
