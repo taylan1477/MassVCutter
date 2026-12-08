@@ -1,0 +1,272 @@
+package io.github.taylan1477.massvideocutter.ui;
+
+import io.github.taylan1477.massvideocutter.core.BatchProcessFacade;
+import io.github.taylan1477.massvideocutter.core.TrimMethod;
+import io.github.taylan1477.massvideocutter.core.TrimStrategy;
+import io.github.taylan1477.massvideocutter.core.VolumeAnalyzer;
+import io.github.taylan1477.massvideocutter.core.trimdb.TrimStateStore;
+import io.github.taylan1477.massvideocutter.model.ProcessState;
+import io.github.taylan1477.massvideocutter.model.VideoItem;
+import io.github.taylan1477.massvideocutter.util.AppSettings;
+import io.github.taylan1477.massvideocutter.util.ProgressUpdater;
+import javafx.application.Platform;
+import javafx.concurrent.Task;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
+import javafx.scene.control.ProgressBar;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Coordinates single-file and batch auto-detection / video trimming workflows.
+ */
+public class BatchExecutionCoordinator {
+
+    private static final Logger logger = LoggerFactory.getLogger(BatchExecutionCoordinator.class);
+
+    public record TrimTelemetryPayload(int videosTrimmed, double secondsSaved, long bytesSaved, String trimMethod) {}
+
+    private final BatchProcessFacade batchFacade;
+    private final ListView<VideoItem> fileListView;
+    private final ListView<String> inspector;
+    private final ProgressBar progressBar;
+    private final Label infoLabel;
+    private final TrimStateStore stateStore;
+    private final Function<File, VideoItem> itemLookup;
+
+    private Consumer<TrimTelemetryPayload> telemetryConsumer;
+
+    public BatchExecutionCoordinator(
+            BatchProcessFacade batchFacade,
+            ListView<VideoItem> fileListView,
+            ListView<String> inspector,
+            ProgressBar progressBar,
+            Label infoLabel,
+            TrimStateStore stateStore,
+            Function<File, VideoItem> itemLookup) {
+        this.batchFacade = batchFacade;
+        this.fileListView = fileListView;
+        this.inspector = inspector;
+        this.progressBar = progressBar;
+        this.infoLabel = infoLabel;
+        this.stateStore = stateStore;
+        this.itemLookup = itemLookup;
+    }
+
+    public void setTelemetryConsumer(Consumer<TrimTelemetryPayload> telemetryConsumer) {
+        this.telemetryConsumer = telemetryConsumer;
+    }
+
+    public void runAutoDetect(Consumer<VolumeAnalyzer.IntroOutroResult> onSelectedDetected) {
+        List<File> files = fileListView.getItems().stream()
+                .map(VideoItem::getFile)
+                .collect(Collectors.toList());
+        if (files.isEmpty()) {
+            infoLabel.setText("Add videos first!");
+            return;
+        }
+
+        infoLabel.setText("Analyzing " + files.size() + " video(s)...");
+        progressBar.setProgress(0);
+
+        Map<File, VolumeAnalyzer.IntroOutroResult> results = new ConcurrentHashMap<>();
+
+        Task<Void> batchTask = new Task<>() {
+            @Override
+            protected Void call() {
+                VolumeAnalyzer analyzer = new VolumeAnalyzer();
+
+                for (int i = 0; i < files.size(); i++) {
+                    File file = files.get(i);
+                    final int index = i;
+                    Platform.runLater(() ->
+                            infoLabel.setText("Analyzing " + (index + 1) + "/" + files.size() + ": " + file.getName()));
+
+                    try {
+                        VolumeAnalyzer.IntroOutroResult result = analyzer.detectIntroOutro(file.getAbsolutePath());
+                        if (result != null) {
+                            results.put(file, result);
+                            final String logEntry = String.format("\u2713 %s | Intro: 0-%ss | Outro: %s",
+                                    file.getName().substring(0, Math.min(20, file.getName().length())),
+                                    PlaybackPreviewController.formatTime(result.introEnd),
+                                    result.outroStart > 0 ? PlaybackPreviewController.formatTime(result.outroStart) + "s" : "N/A");
+                            Platform.runLater(() -> inspector.getItems().add(logEntry));
+                        } else {
+                            Platform.runLater(() -> inspector.getItems().add("\u2717 " + file.getName() + " - No detection"));
+                        }
+                    } catch (Exception e) {
+                        logger.error("Failed to analyze: {} - {}", file.getName(), e.getMessage());
+                        Platform.runLater(() -> inspector.getItems().add("\u2717 " + file.getName() + " - Error"));
+                    }
+
+                    final double progress = (double) (i + 1) / files.size();
+                    Platform.runLater(() -> progressBar.setProgress(progress));
+                }
+                return null;
+            }
+        };
+
+        batchTask.setOnSucceeded(e -> {
+            progressBar.setProgress(1.0);
+            infoLabel.setText("Analysis complete: " + results.size() + "/" + files.size() + " videos detected");
+            stateStore.replaceAll(results);
+
+            VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
+            if (selectedVi != null && results.containsKey(selectedVi.getFile())) {
+                onSelectedDetected.accept(results.get(selectedVi.getFile()));
+            }
+        });
+
+        batchTask.setOnFailed(e -> {
+            progressBar.setProgress(0);
+            infoLabel.setText("Analysis failed: " + batchTask.getException().getMessage());
+        });
+
+        new Thread(batchTask, "audio-auto-detect").start();
+    }
+
+    public void executeSingleTrim(
+            VideoItem selectedVi,
+            TrimMethod currentMethod,
+            TrimStrategy strategy,
+            double start,
+            double end,
+            double totalDuration) {
+        if (selectedVi == null) {
+            infoLabel.setText("Select a video first!");
+            return;
+        }
+        if (strategy == null) {
+            infoLabel.setText("Method not implemented yet");
+            return;
+        }
+
+        File file = selectedVi.getFile();
+        String input = file.getAbsolutePath();
+        String output = AppSettings.getInstance().getOutputPath(input);
+
+        progressBar.setProgress(-1);
+        infoLabel.setText("Processing...");
+        selectedVi.setState(ProcessState.PROCESSING);
+        fileListView.refresh();
+
+        Task<Boolean> task = new Task<>() {
+            @Override
+            protected Boolean call() {
+                return strategy.trim(input, output, start, end);
+            }
+        };
+
+        progressBar.progressProperty().bind(task.progressProperty());
+
+        task.setOnSucceeded(e -> {
+            progressBar.progressProperty().unbind();
+            progressBar.setProgress(1);
+            if (Boolean.TRUE.equals(task.getValue())) {
+                selectedVi.setState(ProcessState.SUCCESS);
+                selectedVi.setSelected(false);
+                infoLabel.setText("Trim successful!");
+                emitTelemetry(1, estimateSecondsSaved(file, start, end, totalDuration), currentMethod);
+            } else {
+                selectedVi.setState(ProcessState.ERROR);
+                selectedVi.setErrorMessage("Trim returned false");
+                infoLabel.setText("Trim failed.");
+            }
+            fileListView.refresh();
+        });
+
+        task.setOnFailed(e -> {
+            progressBar.progressProperty().unbind();
+            progressBar.setProgress(0);
+            selectedVi.setState(ProcessState.ERROR);
+            selectedVi.setErrorMessage(task.getException().getMessage());
+            fileListView.refresh();
+            infoLabel.setText("ERROR: " + task.getException().getMessage());
+        });
+
+        new Thread(task, "single-trim-worker").start();
+    }
+
+    public void executeBatchTrim(
+            TrimMethod currentMethod,
+            TrimStrategy strategy,
+            double start,
+            double end,
+            double activeDuration) {
+        List<VideoItem> targetItems = fileListView.getItems().stream()
+                .filter(VideoItem::isSelected)
+                .collect(Collectors.toList());
+
+        if (targetItems.isEmpty()) {
+            targetItems = new ArrayList<>(fileListView.getItems());
+        }
+
+        List<File> files = targetItems.stream().map(VideoItem::getFile).collect(Collectors.toList());
+        if (files.isEmpty()) {
+            infoLabel.setText("Add files first!");
+            return;
+        }
+        if (strategy == null) {
+            infoLabel.setText("Method not implemented yet");
+            return;
+        }
+
+        targetItems.forEach(vi -> vi.setState(ProcessState.PROCESSING));
+        fileListView.refresh();
+
+        progressBar.setProgress(0);
+        inspector.getItems().clear();
+
+        AtomicInteger successCount = new AtomicInteger(0);
+        double perFileSaved = estimateSecondsSaved(files.get(0), start, end, activeDuration);
+
+        ProgressUpdater updater = new ProgressUpdater(files.size(), (progress, file) ->
+                Platform.runLater(() -> {
+                    progressBar.setProgress(progress);
+                    VideoItem vi = itemLookup.apply(file);
+                    if (vi != null) {
+                        vi.setState(ProcessState.SUCCESS);
+                        vi.setSelected(false);
+                    }
+                    successCount.incrementAndGet();
+                    inspector.getItems().add(file.getName() + " -> done \u2713");
+                    if (progress >= 1.0) {
+                        infoLabel.setText("Batch trim complete!");
+                        emitTelemetry(successCount.get(), perFileSaved * successCount.get(), currentMethod);
+                    }
+                    fileListView.refresh();
+                }));
+
+        batchFacade.processAll(files, start, end, updater);
+    }
+
+    private double estimateSecondsSaved(File file, double start, double end, double fallbackDuration) {
+        VolumeAnalyzer.IntroOutroResult stored = stateStore.get(file);
+        double duration = (stored != null && stored.videoDuration > 0) ? stored.videoDuration : fallbackDuration;
+        if (duration <= 0 || end <= start) {
+            return Math.max(0.0, start);
+        }
+        return Math.max(0.0, duration - (end - start));
+    }
+
+    private void emitTelemetry(int videosTrimmed, double secondsSaved, TrimMethod method) {
+        if (telemetryConsumer != null && videosTrimmed > 0) {
+            telemetryConsumer.accept(new TrimTelemetryPayload(
+                    videosTrimmed,
+                    secondsSaved,
+                    0L,
+                    method != null ? method.name() : "UNKNOWN"
+            ));
+        }
+    }
+}

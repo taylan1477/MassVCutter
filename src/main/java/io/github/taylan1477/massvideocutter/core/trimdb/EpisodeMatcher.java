@@ -14,8 +14,9 @@ import java.util.regex.Pattern;
 public class EpisodeMatcher {
     private static final Logger logger = LoggerFactory.getLogger(EpisodeMatcher.class);
 
-    // Matches common episode patterns: "E01", "Ep 14", "- 05", "[04]", etc.
+    // Matches common episode patterns: "S04E05", "E01", "Ep 14", "- 05", "[04]", etc.
     private static final Pattern[] EPISODE_PATTERNS = {
+            Pattern.compile("(?i)\\bS\\d{1,3}[\\s._-]*E(\\d+)"),
             Pattern.compile("(?i)[^a-z0-9](?:ep|episode|e)[\\s\\-]*(\\d+)", Pattern.CASE_INSENSITIVE),
             Pattern.compile("[\\s\\-_\\[\\(]+(\\d+)[\\s\\-_\\]\\)]+"), // Standalone number padded by spaces/brackets
             Pattern.compile("(\\d+)") // Fallback: first number found

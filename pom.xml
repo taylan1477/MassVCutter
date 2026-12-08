@@ -94,6 +94,12 @@
                     <release>23</release>
                 </configuration>
             </plugin>
+            <!-- Maven Surefire Plugin: JUnit 5 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.5</version>
+            </plugin>
             <!-- JavaFX Maven Plugin -->
             <plugin>
                 <groupId>org.openjfx</groupId>
