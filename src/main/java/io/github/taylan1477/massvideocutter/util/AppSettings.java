@@ -37,6 +37,7 @@ public class AppSettings {
     private String userDisplayName = "";
     private String userEmail = "";
     private String language = "en";
+    private String malClientId = "";
 
     private AppSettings() {}
 
@@ -98,7 +99,8 @@ public class AppSettings {
                     authToken,
                     userDisplayName,
                     userEmail,
-                    language
+                    language,
+                    malClientId
             );
             MAPPER.writeValue(configFile.toFile(), data);
             logger.info("Settings saved to: {}", configFile);
@@ -127,6 +129,7 @@ public class AppSettings {
                 setUserDisplayName(data.userDisplayName);
                 setUserEmail(data.userEmail);
                 setLanguage(data.language);
+                setMalClientId(data.malClientId);
             }
             logger.info("Settings loaded from: {}", configFile);
         } catch (IOException e) {
@@ -175,6 +178,9 @@ public class AppSettings {
         I18n.setLanguage(this.language);
     }
 
+    public String getMalClientId() { return malClientId != null ? malClientId : ""; }
+    public void setMalClientId(String malClientId) { this.malClientId = malClientId != null ? malClientId.trim() : ""; }
+
     @JsonIgnoreProperties(ignoreUnknown = true)
     private static class SettingsData {
         public String outputDirectory = "";
@@ -185,11 +191,13 @@ public class AppSettings {
         public String userDisplayName = "";
         public String userEmail = "";
         public String language = "en";
+        public String malClientId = "";
 
         public SettingsData() {}
 
         SettingsData(String outputDirectory, String ffmpegPath, String lastOpenedDirectory,
-                     String trimDbBaseUrl, String authToken, String userDisplayName, String userEmail, String language) {
+                     String trimDbBaseUrl, String authToken, String userDisplayName, String userEmail,
+                     String language, String malClientId) {
             this.outputDirectory = outputDirectory;
             this.ffmpegPath = ffmpegPath;
             this.lastOpenedDirectory = lastOpenedDirectory;
@@ -198,6 +206,7 @@ public class AppSettings {
             this.userDisplayName = userDisplayName;
             this.userEmail = userEmail;
             this.language = language;
+            this.malClientId = malClientId;
         }
     }
 }

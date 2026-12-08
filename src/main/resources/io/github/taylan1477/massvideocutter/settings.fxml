@@ -34,14 +34,18 @@
 
     <Separator />
 
-    <!-- TrimDB Server URL & Language -->
-    <Label text="TRIMDB SERVER &amp; LANGUAGE" styleClass="section-label" />
+    <!-- TrimDB Server URL, Metadata & Language -->
+    <Label text="TRIMDB SERVER, METADATA &amp; LANGUAGE" styleClass="section-label" />
     <HBox spacing="8" alignment="CENTER_LEFT">
-        <Label text="Server URL:" minWidth="85" styleClass="settings-hint" />
+        <Label text="Server URL:" minWidth="95" styleClass="settings-hint" />
         <TextField fx:id="trimDbUrlField" HBox.hgrow="ALWAYS" promptText="http://localhost:8081" />
     </HBox>
     <HBox spacing="8" alignment="CENTER_LEFT">
-        <Label text="Language:" minWidth="85" styleClass="settings-hint" />
+        <Label text="MAL Client ID:" minWidth="95" styleClass="settings-hint" />
+        <TextField fx:id="malClientIdField" HBox.hgrow="ALWAYS" promptText="Optional fallback (AniList works without a key)" />
+    </HBox>
+    <HBox spacing="8" alignment="CENTER_LEFT">
+        <Label text="Language:" minWidth="95" styleClass="settings-hint" />
         <ComboBox fx:id="languageComboBox" prefWidth="180" />
     </HBox>
 

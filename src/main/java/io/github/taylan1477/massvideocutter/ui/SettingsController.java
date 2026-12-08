@@ -16,6 +16,7 @@ public class SettingsController {
 
     @FXML private TextField outputDirField;
     @FXML private TextField trimDbUrlField;
+    @FXML private TextField malClientIdField;
     @FXML private ComboBox<String> languageComboBox;
 
     private final AppSettings settings = AppSettings.getInstance();
@@ -25,6 +26,9 @@ public class SettingsController {
         outputDirField.setText(settings.getOutputDirectory());
         if (trimDbUrlField != null) {
             trimDbUrlField.setText(settings.getTrimDbBaseUrl());
+        }
+        if (malClientIdField != null) {
+            malClientIdField.setText(settings.getMalClientId());
         }
         if (languageComboBox != null) {
             languageComboBox.getItems().setAll("English (EN)", "T\u00fcrk\u00e7e (TR)");
@@ -61,6 +65,9 @@ public class SettingsController {
         settings.setOutputDirectory(outputDirField.getText().trim());
         if (trimDbUrlField != null) {
             settings.setTrimDbBaseUrl(trimDbUrlField.getText().trim());
+        }
+        if (malClientIdField != null) {
+            settings.setMalClientId(malClientIdField.getText().trim());
         }
         if (languageComboBox != null) {
             String sel = languageComboBox.getSelectionModel().getSelectedItem();

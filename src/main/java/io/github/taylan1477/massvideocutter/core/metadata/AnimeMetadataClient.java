@@ -2,6 +2,7 @@ package io.github.taylan1477.massvideocutter.core.metadata;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.taylan1477.massvideocutter.util.AppSettings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -64,10 +65,19 @@ public class AnimeMetadataClient {
 
     /**
      * Creates a client targeting the production AniList and MyAnimeList endpoints,
-     * reading {@code MAL_CLIENT_ID} from the process environment.
+     * reading {@code malClientId} from {@link AppSettings} first and falling back to
+     * the {@code MAL_CLIENT_ID} environment variable.
      */
     public AnimeMetadataClient() {
-        this(DEFAULT_ANILIST_URL, DEFAULT_MAL_BASE_URL, System.getenv(MAL_CLIENT_ID_ENV));
+        this(DEFAULT_ANILIST_URL, DEFAULT_MAL_BASE_URL, resolveMalClientId());
+    }
+
+    private static String resolveMalClientId() {
+        String configured = AppSettings.getInstance().getMalClientId();
+        if (configured != null && !configured.isBlank()) {
+            return configured;
+        }
+        return System.getenv(MAL_CLIENT_ID_ENV);
     }
 
     /**
