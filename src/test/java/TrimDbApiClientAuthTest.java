@@ -123,10 +123,12 @@ class TrimDbApiClientAuthTest {
                     assertNotNull(redirectUri);
                     URI callback = URI.create(redirectUri + "?token=google-jwt&name=Taylan&email=t@gmail.com");
                     try {
-                        HttpClient.newHttpClient().send(
+                        HttpResponse<String> response = HttpClient.newHttpClient().send(
                                 HttpRequest.newBuilder(callback).GET().build(),
-                                HttpResponse.BodyHandlers.discarding()
+                                HttpResponse.BodyHandlers.ofString()
                         );
+                        assertEquals(200, response.statusCode());
+                        assertTrue(response.body().contains("Sign-in Complete"));
                     } catch (Exception e) {
                         throw new RuntimeException(e);
                     }

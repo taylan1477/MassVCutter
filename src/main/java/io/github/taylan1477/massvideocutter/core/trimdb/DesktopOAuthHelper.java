@@ -58,25 +58,34 @@ public class DesktopOAuthHelper {
 
                 String html;
                 int status;
-                if (token != null && !token.isBlank()) {
+                boolean hasToken = token != null && !token.isBlank();
+                if (hasToken) {
                     status = 200;
-                    html = "<html><body style='font-family:sans-serif;background:#1a1a1a;color:#eee;text-align:center;padding:40px;'>"
+                    html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>MassVideoCutter Sign-in</title></head>"
+                            + "<body style='font-family:sans-serif;background:#1a1a1a;color:#eee;text-align:center;padding:40px;'>"
                             + "<h2 style='color:#FFA500;'>Sign-in Complete</h2>"
                             + "<p>You may close this tab and return to MassVideoCutter.</p></body></html>";
-                    future.complete(new CallbackResult(token, name, email));
                 } else {
                     status = 400;
-                    html = "<html><body style='font-family:sans-serif;background:#1a1a1a;color:#eee;text-align:center;padding:40px;'>"
+                    html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>MassVideoCutter Sign-in</title></head>"
+                            + "<body style='font-family:sans-serif;background:#1a1a1a;color:#eee;text-align:center;padding:40px;'>"
                             + "<h2 style='color:#ff5555;'>Sign-in Failed</h2>"
                             + "<p>No authentication token was received.</p></body></html>";
-                    future.completeExceptionally(new IOException("OAuth callback missing token"));
                 }
 
                 byte[] bytes = html.getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().add("Content-Type", "text/html; charset=UTF-8");
+                exchange.getResponseHeaders().add("Connection", "close");
                 exchange.sendResponseHeaders(status, bytes.length);
                 try (OutputStream os = exchange.getResponseBody()) {
                     os.write(bytes);
+                    os.flush();
+                }
+
+                if (hasToken) {
+                    future.complete(new CallbackResult(token, name, email));
+                } else {
+                    future.completeExceptionally(new IOException("OAuth callback missing token"));
                 }
             } catch (Exception ex) {
                 future.completeExceptionally(ex);
@@ -95,7 +104,7 @@ public class DesktopOAuthHelper {
             browserLauncher.accept(startUri);
             return future.get(timeoutSeconds, TimeUnit.SECONDS);
         } finally {
-            server.stop(0);
+            server.stop(1);
         }
     }
 
