@@ -1,11 +1,13 @@
 package io.github.taylan1477.massvideocutter.core.trimdb;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import io.github.taylan1477.massvideocutter.model.TrimRecipe;
+import io.github.taylan1477.massvideocutter.util.AppSettings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -18,29 +20,46 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * HTTP client for communicating with the TrimDB REST API.
- * Uses Java's built-in {@link HttpClient} (no external dependencies).
  */
 public class TrimDbApiClient {
 
     private static final Logger logger = LoggerFactory.getLogger(TrimDbApiClient.class);
-
-    private static final String DEFAULT_BASE_URL = "http://localhost:8081";
     private static final Duration TIMEOUT = Duration.ofSeconds(15);
 
     private final HttpClient httpClient;
     private final ObjectMapper mapper;
     private String baseUrl;
+    private String authToken;
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record AuthConfig(boolean googleOAuthConfigured, boolean devLoginEnabled) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record UserProfile(Long id, String email, String displayName, String avatarUrl, String role) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record AuthSession(String token, UserProfile user) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record TelemetrySummary(long totalEvents, long totalVideosTrimmed, double totalSecondsSaved, long totalBytesSaved) {}
 
     public TrimDbApiClient() {
-        this(DEFAULT_BASE_URL);
+        this(AppSettings.getInstance().getTrimDbBaseUrl(), AppSettings.getInstance().getAuthToken());
     }
 
     public TrimDbApiClient(String baseUrl) {
-        this.baseUrl = baseUrl;
+        this(baseUrl, AppSettings.getInstance().getAuthToken());
+    }
+
+    public TrimDbApiClient(String baseUrl, String authToken) {
+        this.baseUrl = normalizeBaseUrl(baseUrl);
+        this.authToken = authToken != null ? authToken : "";
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(TIMEOUT)
                 .build();
@@ -50,99 +69,72 @@ public class TrimDbApiClient {
         this.mapper.enable(SerializationFeature.INDENT_OUTPUT);
     }
 
-    /**
-     * Search recipes by series name. If seriesQuery is null or empty, returns all recipes.
-     */
     public List<TrimRecipe> searchRecipes(String seriesQuery) throws IOException, InterruptedException {
         String url = baseUrl + "/api/recipes";
         if (seriesQuery != null && !seriesQuery.isBlank()) {
             url += "?series=" + URLEncoder.encode(seriesQuery, StandardCharsets.UTF_8);
         }
 
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .timeout(TIMEOUT)
+        HttpRequest request = requestBuilder(url)
                 .header("Accept", "application/json")
                 .GET()
                 .build();
 
         logger.info("TrimDB API GET: {}", url);
-
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
         if (response.statusCode() == 200) {
-            List<TrimRecipe> recipes = mapper.readValue(response.body(), new TypeReference<List<TrimRecipe>>() {});
+            List<TrimRecipe> recipes = mapper.readValue(response.body(), new TypeReference<>() {});
             logger.info("TrimDB search returned {} recipes", recipes.size());
             return recipes;
-        } else {
-            logger.error("TrimDB search failed with status {}: {}", response.statusCode(), response.body());
-            return Collections.emptyList();
         }
+        logger.error("TrimDB search failed with status {}: {}", response.statusCode(), response.body());
+        return Collections.emptyList();
     }
 
-    /**
-     * Get a single recipe by its ID.
-     */
     public TrimRecipe getRecipeById(long id) throws IOException, InterruptedException {
         String url = baseUrl + "/api/recipes/" + id;
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .timeout(TIMEOUT)
+        HttpRequest request = requestBuilder(url)
                 .header("Accept", "application/json")
                 .GET()
                 .build();
 
-        logger.info("TrimDB API GET: {}", url);
-
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-
         if (response.statusCode() == 200) {
             return mapper.readValue(response.body(), TrimRecipe.class);
-        } else {
-            logger.error("TrimDB getRecipeById failed with status {}: {}", response.statusCode(), response.body());
-            return null;
         }
+        logger.error("TrimDB getRecipeById failed with status {}: {}", response.statusCode(), response.body());
+        return null;
     }
 
-    /**
-     * Upload (POST) a new recipe to the TrimDB server.
-     * Returns the saved recipe with its server-assigned ID, or null on failure.
-     */
     public TrimRecipe uploadRecipe(TrimRecipe recipe) throws IOException, InterruptedException {
         String url = baseUrl + "/api/recipes";
         String json = mapper.writeValueAsString(recipe);
 
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .timeout(TIMEOUT)
+        HttpRequest request = requestBuilder(url)
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json))
                 .build();
 
         logger.info("TrimDB API POST: {} ({} episodes)", url, recipe.getEpisodeCount());
-
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
         if (response.statusCode() == 200 || response.statusCode() == 201) {
             TrimRecipe saved = mapper.readValue(response.body(), TrimRecipe.class);
-            logger.info("TrimDB upload successful. Recipe ID: {}", saved.getSeries());
+            logger.info("TrimDB upload successful for series: {}", saved.getSeries());
             return saved;
-        } else {
-            logger.error("TrimDB upload failed with status {}: {}", response.statusCode(), response.body());
-            return null;
         }
+        if (response.statusCode() == 401) {
+            throw new IOException("Sign in to TrimDB first (TrimDB -> Account / Sign In...)");
+        }
+        logger.error("TrimDB upload failed with status {}: {}", response.statusCode(), response.body());
+        return null;
     }
 
-    /**
-     * Increment the download counter for a recipe (call after "Download & Apply").
-     */
     public void incrementDownload(long id) {
         try {
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(baseUrl + "/api/recipes/" + id + "/download"))
-                    .timeout(TIMEOUT)
+            HttpRequest request = requestBuilder(baseUrl + "/api/recipes/" + id + "/download")
                     .POST(HttpRequest.BodyPublishers.noBody())
                     .build();
             httpClient.sendAsync(request, HttpResponse.BodyHandlers.discarding());
@@ -151,13 +143,8 @@ public class TrimDbApiClient {
         }
     }
 
-    /**
-     * Submit a 1-5 star rating for a recipe.
-     */
     public void rateRecipe(long id, int score) throws IOException, InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(baseUrl + "/api/recipes/" + id + "/rate?score=" + score))
-                .timeout(TIMEOUT)
+        HttpRequest request = requestBuilder(baseUrl + "/api/recipes/" + id + "/rate?score=" + score)
                 .POST(HttpRequest.BodyPublishers.noBody())
                 .build();
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
@@ -166,13 +153,8 @@ public class TrimDbApiClient {
         }
     }
 
-    /**
-     * Report a recipe as having incorrect timings.
-     */
     public void reportRecipe(long id) throws IOException, InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(baseUrl + "/api/recipes/" + id + "/report"))
-                .timeout(TIMEOUT)
+        HttpRequest request = requestBuilder(baseUrl + "/api/recipes/" + id + "/report")
                 .POST(HttpRequest.BodyPublishers.noBody())
                 .build();
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
@@ -181,30 +163,133 @@ public class TrimDbApiClient {
         }
     }
 
-    /**
-     * Fetch popular recipes (top by downloads + ratings, merged).
-     */
     public List<TrimRecipe> getPopularRecipes() throws IOException, InterruptedException {
         String url = baseUrl + "/api/recipes/popular";
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .timeout(TIMEOUT)
+        HttpRequest request = requestBuilder(url)
                 .header("Accept", "application/json")
                 .GET()
                 .build();
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() == 200) {
-            return mapper.readValue(response.body(), new TypeReference<List<TrimRecipe>>() {});
+            return mapper.readValue(response.body(), new TypeReference<>() {});
         }
         logger.error("TrimDB getPopularRecipes failed: {}", response.body());
         return Collections.emptyList();
     }
 
-    public String getBaseUrl() {
-        return baseUrl;
+    public AuthConfig getAuthConfig() throws IOException, InterruptedException {
+        HttpRequest request = requestBuilder(baseUrl + "/api/auth/config")
+                .header("Accept", "application/json")
+                .GET()
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 200) {
+            return mapper.readValue(response.body(), AuthConfig.class);
+        }
+        throw new IOException("Auth config unavailable (HTTP " + response.statusCode() + ")");
     }
 
-    public void setBaseUrl(String baseUrl) {
-        this.baseUrl = baseUrl;
+    public AuthSession devLogin(String email, String displayName) throws IOException, InterruptedException {
+        String body = mapper.writeValueAsString(Map.of("email", email, "displayName", displayName));
+        HttpRequest request = requestBuilder(baseUrl + "/api/auth/dev-login")
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 200) {
+            AuthSession session = mapper.readValue(response.body(), AuthSession.class);
+            if (session != null && session.token() != null) {
+                this.authToken = session.token();
+            }
+            return session;
+        }
+        throw new IOException("Dev login failed (HTTP " + response.statusCode() + "): " + response.body());
     }
+
+    public UserProfile getCurrentUser() throws IOException, InterruptedException {
+        HttpRequest request = requestBuilder(baseUrl + "/api/auth/me")
+                .header("Accept", "application/json")
+                .GET()
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 200) {
+            return mapper.readValue(response.body(), UserProfile.class);
+        }
+        return null;
+    }
+
+    public TelemetrySummary getGlobalTelemetrySummary() throws IOException, InterruptedException {
+        HttpRequest request = requestBuilder(baseUrl + "/api/telemetry/summary")
+                .header("Accept", "application/json")
+                .GET()
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 200) {
+            return mapper.readValue(response.body(), TelemetrySummary.class);
+        }
+        throw new IOException("Telemetry summary unavailable (HTTP " + response.statusCode() + ")");
+    }
+
+    public TelemetrySummary getMyTelemetrySummary() throws IOException, InterruptedException {
+        HttpRequest request = requestBuilder(baseUrl + "/api/telemetry/me")
+                .header("Accept", "application/json")
+                .GET()
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 200) {
+            return mapper.readValue(response.body(), TelemetrySummary.class);
+        }
+        return null;
+    }
+
+    public void sendTelemetryEventAsync(int videosTrimmed, double secondsSaved, long bytesSaved, String trimMethod, String appVersion) {
+        if (videosTrimmed <= 0) {
+            return;
+        }
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("videosTrimmed", videosTrimmed);
+            payload.put("secondsSaved", Math.max(0.0, secondsSaved));
+            payload.put("bytesSaved", Math.max(0L, bytesSaved));
+            payload.put("trimMethod", trimMethod != null ? trimMethod : "UNKNOWN");
+            payload.put("appVersion", appVersion != null ? appVersion : "0.6.0");
+
+            String json = mapper.writeValueAsString(payload);
+            HttpRequest request = requestBuilder(baseUrl + "/api/telemetry/events")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(json))
+                    .build();
+            httpClient.sendAsync(request, HttpResponse.BodyHandlers.discarding())
+                    .exceptionally(ex -> {
+                        logger.debug("Telemetry upload skipped (server offline): {}", ex.getMessage());
+                        return null;
+                    });
+        } catch (Exception e) {
+            logger.debug("Telemetry serialization skipped: {}", e.getMessage());
+        }
+    }
+
+    private HttpRequest.Builder requestBuilder(String url) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .timeout(TIMEOUT);
+        if (authToken != null && !authToken.isBlank()) {
+            builder.header("Authorization", "Bearer " + authToken.trim());
+        }
+        return builder;
+    }
+
+    private static String normalizeBaseUrl(String url) {
+        if (url == null || url.isBlank()) {
+            return "http://localhost:8081";
+        }
+        return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+    }
+
+    public String getBaseUrl() { return baseUrl; }
+    public void setBaseUrl(String baseUrl) { this.baseUrl = normalizeBaseUrl(baseUrl); }
+
+    public String getAuthToken() { return authToken; }
+    public void setAuthToken(String authToken) { this.authToken = authToken != null ? authToken : ""; }
 }

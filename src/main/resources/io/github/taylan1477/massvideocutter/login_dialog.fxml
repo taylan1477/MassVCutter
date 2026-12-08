@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ProgressIndicator?>
+<?import javafx.scene.control.Separator?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.text.Font?>
+
+<VBox spacing="12" prefWidth="440" xmlns="http://javafx.com/javafx/23" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="io.github.taylan1477.massvideocutter.ui.LoginDialogController">
+    <padding>
+        <Insets top="20" right="20" bottom="20" left="20" />
+    </padding>
+
+    <HBox alignment="CENTER_LEFT" spacing="10">
+        <Label text="TrimDB Account" styleClass="settings-title">
+            <font><Font size="18.0" /></font>
+        </Label>
+        <Region HBox.hgrow="ALWAYS" />
+        <ProgressIndicator fx:id="loadingIndicator" visible="false" maxWidth="22" maxHeight="22" />
+    </HBox>
+
+    <Label text="Sign in to upload recipes and track your saved hours across devices."
+           wrapText="true" styleClass="settings-hint" />
+
+    <Separator />
+
+    <!-- Signed-in view -->
+    <VBox fx:id="signedInBox" spacing="10" visible="false" managed="false">
+        <Label fx:id="signedInNameLabel" text="Signed in" styleClass="section-label" />
+        <Label fx:id="signedInEmailLabel" text="" styleClass="settings-hint" />
+        <Label fx:id="personalStatsLabel" text="Loading your telemetry stats..." wrapText="true" styleClass="settings-hint" />
+        <HBox spacing="10" alignment="CENTER_LEFT">
+            <Button fx:id="signOutButton" text="Sign Out" onAction="#handleSignOut" prefHeight="34" />
+        </HBox>
+    </VBox>
+
+    <!-- Signed-out view -->
+    <VBox fx:id="signedOutBox" spacing="12">
+        <Button fx:id="googleLoginButton" text="Sign in with Google" onAction="#handleGoogleLogin"
+                maxWidth="Infinity" prefHeight="36" styleClass="action-button" />
+
+        <VBox fx:id="devLoginBox" spacing="8">
+            <Separator />
+            <Label text="DEV QUICK LOGIN (LOCAL)" styleClass="section-label" />
+            <TextField fx:id="emailField" promptText="Email (e.g. dev@local.test)" prefHeight="32" />
+            <TextField fx:id="displayNameField" promptText="Display name (e.g. @taycore)" prefHeight="32" />
+            <Button fx:id="devLoginButton" text="Dev Sign In" onAction="#handleDevLogin"
+                    maxWidth="Infinity" prefHeight="34" />
+        </VBox>
+    </VBox>
+
+    <Label fx:id="statusLabel" text="" wrapText="true" styleClass="settings-hint" />
+
+    <Separator />
+
+    <HBox alignment="CENTER_RIGHT">
+        <Button text="Close" onAction="#handleClose" prefWidth="90" prefHeight="32" />
+    </HBox>
+</VBox>

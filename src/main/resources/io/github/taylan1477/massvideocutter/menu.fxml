@@ -41,6 +41,7 @@
             </Menu>
             <Menu mnemonicParsing="false" text="TrimDB">
                <MenuItem mnemonicParsing="false" text="Browse TrimDB..." onAction="#handleBrowseTrimDb" />
+               <MenuItem fx:id="loginMenuItem" mnemonicParsing="false" text="Account / Sign In..." onAction="#handleLoginDialog" />
             </Menu>
             <Menu mnemonicParsing="false" text="Help">
                <MenuItem mnemonicParsing="false" text="About" onAction="#handleAbout" />

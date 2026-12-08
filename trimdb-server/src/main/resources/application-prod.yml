@@ -1,0 +1,13 @@
+spring:
+  jpa:
+    show-sql: false
+
+trimdb:
+  auth:
+    dev-login-enabled: false
+
+logging:
+  level:
+    org:
+      hibernate:
+        SQL: WARN

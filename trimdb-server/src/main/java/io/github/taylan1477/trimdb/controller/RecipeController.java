@@ -1,11 +1,19 @@
 package io.github.taylan1477.trimdb.controller;
 
+import io.github.taylan1477.trimdb.dto.CreateRecipeRequest;
+import io.github.taylan1477.trimdb.dto.EpisodeTrimDto;
+import io.github.taylan1477.trimdb.entity.EpisodeTrimEntity;
 import io.github.taylan1477.trimdb.entity.TrimRecipeEntity;
 import io.github.taylan1477.trimdb.repository.TrimRecipeRepository;
+import io.github.taylan1477.trimdb.security.AuthenticatedUser;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,11 +46,37 @@ public class RecipeController {
     }
 
     @PostMapping
-    public TrimRecipeEntity createRecipe(@RequestBody TrimRecipeEntity recipe) {
-        if (recipe.getEpisodes() != null) {
-            recipe.setEpisodeCount(recipe.getEpisodes().size());
+    public ResponseEntity<TrimRecipeEntity> createRecipe(
+            @Valid @RequestBody CreateRecipeRequest request,
+            @AuthenticationPrincipal AuthenticatedUser authUser) {
+        TrimRecipeEntity entity = new TrimRecipeEntity();
+        entity.setVersion(request.getVersion() != null ? request.getVersion() : 1);
+        entity.setSeries(request.getSeries().trim());
+        entity.setDescription(request.getDescription());
+        String contributor = (request.getContributor() != null && !request.getContributor().isBlank())
+                ? request.getContributor().trim()
+                : (authUser != null ? authUser.displayName() : "Anonymous");
+        entity.setContributor(contributor);
+        entity.setOwnerUserId(authUser != null ? authUser.id() : null);
+        entity.setUpdatedAt(LocalDateTime.now());
+
+        List<EpisodeTrimEntity> episodes = new ArrayList<>();
+        for (EpisodeTrimDto dto : request.getEpisodes()) {
+            EpisodeTrimEntity ep = new EpisodeTrimEntity();
+            ep.setEpisode(dto.getEpisode());
+            ep.setTitle(dto.getTitle());
+            ep.setDuration(dto.getDuration());
+            ep.setIntroStart(dto.getIntroStart());
+            ep.setIntroEnd(dto.getIntroEnd());
+            ep.setOutroStart(dto.getOutroStart());
+            ep.setOutroEnd(dto.getOutroEnd());
+            episodes.add(ep);
         }
-        return repository.save(recipe);
+        entity.setEpisodes(episodes);
+        entity.setEpisodeCount(episodes.size());
+
+        TrimRecipeEntity saved = repository.save(entity);
+        return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
 
     // ── Community Endpoints ────────────────────────────────────────────────────

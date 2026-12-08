@@ -1,18 +1,44 @@
-version: '3.8'
-
 services:
   db:
     image: postgres:15-alpine
     container_name: trimdb-postgres
     restart: always
     environment:
-      POSTGRES_DB: trimdb
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password
+      POSTGRES_DB: ${POSTGRES_DB:-trimdb}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
     ports:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-trimdb}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    container_name: trimdb-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${SERVER_PORT:-8081}:8081"
+    environment:
+      SERVER_PORT: 8081
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-trimdb}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-not-configured}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-not-configured}
+      TRIMDB_JWT_SECRET: ${TRIMDB_JWT_SECRET:-local-dev-only-secret-key-please-change-in-production-32bytes}
+      TRIMDB_DEV_LOGIN_ENABLED: ${TRIMDB_DEV_LOGIN_ENABLED:-true}
+      TRIMDB_RATE_LIMIT_ENABLED: ${TRIMDB_RATE_LIMIT_ENABLED:-true}
+      TRIMDB_RATE_LIMIT_PER_MINUTE: ${TRIMDB_RATE_LIMIT_PER_MINUTE:-60}
+      TRIMDB_WRITE_RATE_LIMIT_PER_MINUTE: ${TRIMDB_WRITE_RATE_LIMIT_PER_MINUTE:-15}
 
 volumes:
   pgdata:

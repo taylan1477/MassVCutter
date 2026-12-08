@@ -29,6 +29,12 @@ public class TrimRecipeEntity {
     @CreationTimestamp
     private LocalDateTime created;
 
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
+    @Column(name = "owner_user_id")
+    private Long ownerUserId;
+
     private int episodeCount;
 
     // Community stats

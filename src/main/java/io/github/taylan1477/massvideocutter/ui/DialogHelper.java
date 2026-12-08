@@ -50,6 +50,28 @@ public class DialogHelper {
         }
     }
 
+    public void openLoginDialog(Window owner) {
+        try {
+            FXMLLoader loader = new FXMLLoader(Objects.requireNonNull(
+                    getClass().getResource("/io/github/taylan1477/massvideocutter/login_dialog.fxml")));
+            Parent root = loader.load();
+
+            Stage loginStage = new Stage();
+            loginStage.setTitle("TrimDB Account");
+            loginStage.initModality(Modality.APPLICATION_MODAL);
+            loginStage.initOwner(owner);
+
+            Scene scene = new Scene(root);
+            scene.getStylesheets().add(Objects.requireNonNull(getClass().getResource(STYLE_CSS)).toExternalForm());
+
+            loginStage.setScene(scene);
+            loginStage.setResizable(false);
+            loginStage.showAndWait();
+        } catch (Exception e) {
+            logger.error("Failed to open TrimDB Account dialog", e);
+        }
+    }
+
     public void showAboutDialog() {
         Alert about = new Alert(Alert.AlertType.NONE);
         about.setTitle("About MassVCutter");

@@ -1,8 +1,10 @@
 package io.github.taylan1477.massvideocutter.ui;
 
 import io.github.taylan1477.massvideocutter.core.*;
+import io.github.taylan1477.massvideocutter.core.trimdb.TrimDbApiClient;
 import io.github.taylan1477.massvideocutter.core.trimdb.TrimStateStore;
 import io.github.taylan1477.massvideocutter.model.VideoItem;
+import io.github.taylan1477.massvideocutter.util.AppSettings;
 import javafx.fxml.FXML;
 import javafx.scene.control.*;
 import javafx.scene.image.Image;
@@ -23,6 +25,7 @@ public class MainController {
     @FXML private ListView<VideoItem> fileListView;
     @FXML private ListView<String> inspector;
     @FXML private MenuBar menuBar;
+    @FXML private MenuItem loginMenuItem;
     @FXML private ProgressBar progressBar;
     @FXML private MediaView mediaView;
     @FXML private ImageView framePreviewView;
@@ -113,10 +116,18 @@ public class MainController {
                 trimStateStore,
                 fileListCoordinator::findVideoItem
         );
+        batchCoordinator.setTelemetryConsumer(payload -> new TrimDbApiClient().sendTelemetryEventAsync(
+                payload.videosTrimmed(),
+                payload.secondsSaved(),
+                payload.bytesSaved(),
+                payload.trimMethod(),
+                "0.6.0"
+        ));
 
         setupTimelineCallbacks();
         fileListCoordinator.initialize();
         setupMethodSelector();
+        refreshAccountMenuLabel();
         shortcutManager.attach(menuBar, new KeyboardShortcutManager.Actions(
                 this::handlePlayPause,
                 this::handleTrim,
@@ -279,6 +290,25 @@ public class MainController {
     @FXML
     private void handleBrowseTrimDb() {
         recipeDialogCoordinator.openBrowseTrimDb(menuBar.getScene().getWindow(), method -> this.currentMethod = method);
+    }
+
+    @FXML
+    private void handleLoginDialog() {
+        dialogHelper.openLoginDialog(menuBar.getScene().getWindow());
+        refreshAccountMenuLabel();
+    }
+
+    private void refreshAccountMenuLabel() {
+        if (loginMenuItem == null) {
+            return;
+        }
+        AppSettings settings = AppSettings.getInstance();
+        if (settings.isLoggedIn()) {
+            String name = settings.getUserDisplayName().isBlank() ? settings.getUserEmail() : settings.getUserDisplayName();
+            loginMenuItem.setText("Account: " + (name.isBlank() ? "Signed In" : name));
+        } else {
+            loginMenuItem.setText("Account / Sign In...");
+        }
     }
 
     @FXML

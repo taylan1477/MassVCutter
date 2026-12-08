@@ -1,5 +1,9 @@
 package io.github.taylan1477.massvideocutter.util;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -9,7 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Application settings with JSON persistence.
+ * Application settings with Jackson JSON persistence.
  * Stored at ~/.massvideocutter/config.json
  */
 public class AppSettings {
@@ -17,18 +21,25 @@ public class AppSettings {
     private static final Logger logger = LoggerFactory.getLogger(AppSettings.class);
     private static final Path CONFIG_DIR = Path.of(System.getProperty("user.home"), ".massvideocutter");
     private static final Path CONFIG_FILE = CONFIG_DIR.resolve("config.json");
+    private static final String DEFAULT_TRIMDB_URL = "http://localhost:8081";
 
-    // Singleton
+    private static final ObjectMapper MAPPER = new ObjectMapper()
+            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+            .enable(SerializationFeature.INDENT_OUTPUT);
+
     private static AppSettings instance;
 
-    // Settings fields
-    private String outputDirectory = ""; // empty = same folder as source with _trimmed subfolder
-    private String ffmpegPath = "";      // empty = use default
+    private String outputDirectory = "";
+    private String ffmpegPath = "";
     private String lastOpenedDirectory = "";
+    private String trimDbBaseUrl = DEFAULT_TRIMDB_URL;
+    private String authToken = "";
+    private String userDisplayName = "";
+    private String userEmail = "";
 
     private AppSettings() {}
 
-    public static AppSettings getInstance() {
+    public static synchronized AppSettings getInstance() {
         if (instance == null) {
             instance = new AppSettings();
             instance.load();
@@ -38,7 +49,6 @@ public class AppSettings {
 
     /**
      * Get the output path for a trimmed video.
-     * If outputDirectory is set, saves there. Otherwise saves to source_folder/_trimmed/
      */
     public String getOutputPath(String inputPath) {
         File inputFile = new File(inputPath);
@@ -51,12 +61,10 @@ public class AppSettings {
         String baseTargetName;
 
         if (outputDirectory != null && !outputDirectory.isEmpty()) {
-            // Use configured output directory
             targetDir = new File(outputDirectory);
             if (!targetDir.exists()) targetDir.mkdirs();
             baseTargetName = nameWithoutExt + "_trimmed";
         } else {
-            // Default: save next to original file
             targetDir = inputFile.getParentFile();
             baseTargetName = nameWithoutExt + "_cut";
         }
@@ -72,62 +80,67 @@ public class AppSettings {
     }
 
     public void save() {
+        saveTo(CONFIG_FILE);
+    }
+
+    public void saveTo(Path configFile) {
         try {
-            if (!Files.exists(CONFIG_DIR)) {
-                Files.createDirectories(CONFIG_DIR);
+            Path parent = configFile.getParent();
+            if (parent != null && !Files.exists(parent)) {
+                Files.createDirectories(parent);
             }
-
-            // Simple JSON manually (no dependency needed)
-            String json = "{\n" +
-                    "  \"outputDirectory\": \"" + escapeJson(outputDirectory) + "\",\n" +
-                    "  \"ffmpegPath\": \"" + escapeJson(ffmpegPath) + "\",\n" +
-                    "  \"lastOpenedDirectory\": \"" + escapeJson(lastOpenedDirectory) + "\"\n" +
-                    "}";
-
-            Files.writeString(CONFIG_FILE, json);
-            logger.info("Settings saved to: {}", CONFIG_FILE);
+            SettingsData data = new SettingsData(
+                    outputDirectory,
+                    ffmpegPath,
+                    lastOpenedDirectory,
+                    trimDbBaseUrl,
+                    authToken,
+                    userDisplayName,
+                    userEmail
+            );
+            MAPPER.writeValue(configFile.toFile(), data);
+            logger.info("Settings saved to: {}", configFile);
         } catch (IOException e) {
             logger.error("Failed to save settings", e);
         }
     }
 
     public void load() {
-        if (!Files.exists(CONFIG_FILE)) {
+        loadFrom(CONFIG_FILE);
+    }
+
+    public void loadFrom(Path configFile) {
+        if (!Files.exists(configFile)) {
             logger.debug("No config file found, using defaults");
             return;
         }
-
         try {
-            String json = Files.readString(CONFIG_FILE);
-            outputDirectory = extractJsonValue(json, "outputDirectory");
-            ffmpegPath = extractJsonValue(json, "ffmpegPath");
-            lastOpenedDirectory = extractJsonValue(json, "lastOpenedDirectory");
-            logger.info("Settings loaded from: {}", CONFIG_FILE);
+            SettingsData data = MAPPER.readValue(configFile.toFile(), SettingsData.class);
+            if (data != null) {
+                setOutputDirectory(data.outputDirectory);
+                setFfmpegPath(data.ffmpegPath);
+                setLastOpenedDirectory(data.lastOpenedDirectory);
+                setTrimDbBaseUrl(data.trimDbBaseUrl);
+                setAuthToken(data.authToken);
+                setUserDisplayName(data.userDisplayName);
+                setUserEmail(data.userEmail);
+            }
+            logger.info("Settings loaded from: {}", configFile);
         } catch (IOException e) {
             logger.error("Failed to load settings", e);
         }
     }
 
-    private String extractJsonValue(String json, String key) {
-        String search = "\"" + key + "\": \"";
-        int start = json.indexOf(search);
-        if (start == -1) return "";
-        start += search.length();
-        int end = json.indexOf("\"", start);
-        if (end == -1) return "";
-        return unescapeJson(json.substring(start, end));
+    public boolean isLoggedIn() {
+        return authToken != null && !authToken.isBlank();
     }
 
-    private String escapeJson(String value) {
-        if (value == null) return "";
-        return value.replace("\\", "\\\\").replace("\"", "\\\"");
+    public void clearAuth() {
+        this.authToken = "";
+        this.userDisplayName = "";
+        this.userEmail = "";
     }
 
-    private String unescapeJson(String value) {
-        return value.replace("\\\\", "\\").replace("\\\"", "\"");
-    }
-
-    // Getters and setters
     public String getOutputDirectory() { return outputDirectory; }
     public void setOutputDirectory(String dir) { this.outputDirectory = dir != null ? dir : ""; }
 
@@ -136,4 +149,44 @@ public class AppSettings {
 
     public String getLastOpenedDirectory() { return lastOpenedDirectory; }
     public void setLastOpenedDirectory(String dir) { this.lastOpenedDirectory = dir != null ? dir : ""; }
+
+    public String getTrimDbBaseUrl() {
+        return (trimDbBaseUrl == null || trimDbBaseUrl.isBlank()) ? DEFAULT_TRIMDB_URL : trimDbBaseUrl;
+    }
+    public void setTrimDbBaseUrl(String trimDbBaseUrl) {
+        this.trimDbBaseUrl = (trimDbBaseUrl != null && !trimDbBaseUrl.isBlank()) ? trimDbBaseUrl.trim() : DEFAULT_TRIMDB_URL;
+    }
+
+    public String getAuthToken() { return authToken; }
+    public void setAuthToken(String authToken) { this.authToken = authToken != null ? authToken : ""; }
+
+    public String getUserDisplayName() { return userDisplayName; }
+    public void setUserDisplayName(String userDisplayName) { this.userDisplayName = userDisplayName != null ? userDisplayName : ""; }
+
+    public String getUserEmail() { return userEmail; }
+    public void setUserEmail(String userEmail) { this.userEmail = userEmail != null ? userEmail : ""; }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private static class SettingsData {
+        public String outputDirectory = "";
+        public String ffmpegPath = "";
+        public String lastOpenedDirectory = "";
+        public String trimDbBaseUrl = DEFAULT_TRIMDB_URL;
+        public String authToken = "";
+        public String userDisplayName = "";
+        public String userEmail = "";
+
+        public SettingsData() {}
+
+        SettingsData(String outputDirectory, String ffmpegPath, String lastOpenedDirectory,
+                     String trimDbBaseUrl, String authToken, String userDisplayName, String userEmail) {
+            this.outputDirectory = outputDirectory;
+            this.ffmpegPath = ffmpegPath;
+            this.lastOpenedDirectory = lastOpenedDirectory;
+            this.trimDbBaseUrl = trimDbBaseUrl;
+            this.authToken = authToken;
+            this.userDisplayName = userDisplayName;
+            this.userEmail = userEmail;
+        }
+    }
 }

@@ -37,6 +37,10 @@ build/
 ### Mac OS ###
 .DS_Store
 
+### Environment / Secrets ###
+.env
+trimdb-server/.env
+
 ### Gemini AI ###
 .gemini/
 .agent/

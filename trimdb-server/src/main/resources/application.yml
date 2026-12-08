@@ -1,14 +1,14 @@
 server:
-  port: 8081
+  port: ${SERVER_PORT:8081}
 
 spring:
   application:
     name: trimdb-server
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/trimdb
-    username: postgres
-    password: password
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/trimdb}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:password}
     driver-class-name: org.postgresql.Driver
 
   jpa:
@@ -18,11 +18,32 @@ spring:
     properties:
       hibernate:
         format_sql: true
-        dialect: org.hibernate.dialect.PostgreSQLDialect
 
   flyway:
     enabled: true
     baseline-on-migrate: true
+
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID:not-configured}
+            client-secret: ${GOOGLE_CLIENT_SECRET:not-configured}
+            scope:
+              - openid
+              - profile
+              - email
+
+trimdb:
+  auth:
+    jwt-secret: ${TRIMDB_JWT_SECRET:local-dev-only-secret-key-please-change-in-production-32bytes}
+    jwt-expiration-seconds: ${TRIMDB_JWT_EXPIRATION_SECONDS:604800}
+    dev-login-enabled: ${TRIMDB_DEV_LOGIN_ENABLED:true}
+  rate-limit:
+    enabled: ${TRIMDB_RATE_LIMIT_ENABLED:true}
+    requests-per-minute: ${TRIMDB_RATE_LIMIT_PER_MINUTE:60}
+    write-requests-per-minute: ${TRIMDB_WRITE_RATE_LIMIT_PER_MINUTE:15}
 
 logging:
   level:
