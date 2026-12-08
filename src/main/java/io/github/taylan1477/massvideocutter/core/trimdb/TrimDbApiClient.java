@@ -49,6 +49,22 @@ public class TrimDbApiClient {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record TelemetrySummary(long totalEvents, long totalVideosTrimmed, double totalSecondsSaved, long totalBytesSaved) {}
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record RecipeComment(Long id, Long recipeId, Long userId, String authorName, String body, String createdAt) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record RecipeVersion(Long id, Long recipeId, int versionNumber, String series, String description,
+                                int episodeCount, String changeNote, Long editedByUserId, String createdAt) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record PublicProfile(Long id, String displayName, String avatarUrl, String bio, String rank,
+                                String customTitle, long score, long recipeCount, long totalDownloads,
+                                long totalVideosTrimmed, double totalSecondsSaved) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record LeaderboardEntry(int position, Long userId, String displayName, String avatarUrl,
+                                   String rank, long score, long primaryMetric, double secondaryMetric) {}
+
     public TrimDbApiClient() {
         this(AppSettings.getInstance().getTrimDbBaseUrl(), AppSettings.getInstance().getAuthToken());
     }
@@ -268,6 +284,113 @@ public class TrimDbApiClient {
         } catch (Exception e) {
             logger.debug("Telemetry serialization skipped: {}", e.getMessage());
         }
+    }
+
+    public boolean checkHealth() {
+        try {
+            HttpRequest request = requestBuilder(baseUrl + "/api/health")
+                    .header("Accept", "application/json")
+                    .GET()
+                    .build();
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            return response.statusCode() == 200;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public List<RecipeComment> getComments(long recipeId) throws IOException, InterruptedException {
+        HttpRequest request = requestBuilder(baseUrl + "/api/recipes/" + recipeId + "/comments")
+                .header("Accept", "application/json")
+                .GET()
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 200) {
+            return mapper.readValue(response.body(), new TypeReference<>() {});
+        }
+        return Collections.emptyList();
+    }
+
+    public RecipeComment addComment(long recipeId, String bodyText) throws IOException, InterruptedException {
+        String json = mapper.writeValueAsString(Map.of("body", bodyText));
+        HttpRequest request = requestBuilder(baseUrl + "/api/recipes/" + recipeId + "/comments")
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json))
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 201 || response.statusCode() == 200) {
+            return mapper.readValue(response.body(), RecipeComment.class);
+        }
+        if (response.statusCode() == 401) {
+            throw new IOException("Sign in first (TrimDB -> Account / Sign In...)");
+        }
+        throw new IOException("Comment failed (HTTP " + response.statusCode() + ")");
+    }
+
+    public List<RecipeVersion> getVersions(long recipeId) throws IOException, InterruptedException {
+        HttpRequest request = requestBuilder(baseUrl + "/api/recipes/" + recipeId + "/versions")
+                .header("Accept", "application/json")
+                .GET()
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 200) {
+            return mapper.readValue(response.body(), new TypeReference<>() {});
+        }
+        return Collections.emptyList();
+    }
+
+    public TrimRecipe mergeRecipes(List<Long> sourceIds, String series, String description) throws IOException, InterruptedException {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("sourceRecipeIds", sourceIds);
+        payload.put("series", series);
+        payload.put("description", description != null ? description : "");
+        HttpRequest request = requestBuilder(baseUrl + "/api/recipes/merge")
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(payload)))
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 201 || response.statusCode() == 200) {
+            return mapper.readValue(response.body(), TrimRecipe.class);
+        }
+        throw new IOException("Merge failed (HTTP " + response.statusCode() + "): " + response.body());
+    }
+
+    public PublicProfile getPublicProfile(long userId) throws IOException, InterruptedException {
+        HttpRequest request = requestBuilder(baseUrl + "/api/users/" + userId)
+                .header("Accept", "application/json")
+                .GET()
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 200) {
+            return mapper.readValue(response.body(), PublicProfile.class);
+        }
+        return null;
+    }
+
+    public List<LeaderboardEntry> getTopCreators(int limit) throws IOException, InterruptedException {
+        HttpRequest request = requestBuilder(baseUrl + "/api/leaderboard/creators?limit=" + limit)
+                .header("Accept", "application/json")
+                .GET()
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 200) {
+            return mapper.readValue(response.body(), new TypeReference<>() {});
+        }
+        return Collections.emptyList();
+    }
+
+    public List<LeaderboardEntry> getTopTrimmers(int limit) throws IOException, InterruptedException {
+        HttpRequest request = requestBuilder(baseUrl + "/api/leaderboard/trimmers?limit=" + limit)
+                .header("Accept", "application/json")
+                .GET()
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 200) {
+            return mapper.readValue(response.body(), new TypeReference<>() {});
+        }
+        return Collections.emptyList();
     }
 
     private HttpRequest.Builder requestBuilder(String url) {

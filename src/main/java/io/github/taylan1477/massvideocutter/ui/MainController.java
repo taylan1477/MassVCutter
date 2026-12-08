@@ -123,6 +123,7 @@ public class MainController {
                 payload.trimMethod(),
                 "0.6.0"
         ));
+        batchCoordinator.setAutoSubmitPromptConsumer(this::promptAutoSubmitRecipe);
 
         setupTimelineCallbacks();
         fileListCoordinator.initialize();
@@ -309,6 +310,16 @@ public class MainController {
         } else {
             loginMenuItem.setText("Account / Sign In...");
         }
+    }
+
+    private void promptAutoSubmitRecipe(int detectedCount) {
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                "Detected intro/outro markers for " + detectedCount
+                        + " video(s). Would you like to export or share this recipe to TrimDB?",
+                ButtonType.YES, ButtonType.NO);
+        confirm.setTitle("Share Trim Recipe?");
+        confirm.setHeaderText(null);
+        confirm.showAndWait().filter(btn -> btn == ButtonType.YES).ifPresent(btn -> handleExportRecipe());
     }
 
     @FXML

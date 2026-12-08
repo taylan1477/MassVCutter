@@ -45,6 +45,7 @@ public class BatchExecutionCoordinator {
     private final Function<File, VideoItem> itemLookup;
 
     private Consumer<TrimTelemetryPayload> telemetryConsumer;
+    private Consumer<Integer> autoSubmitPromptConsumer;
 
     public BatchExecutionCoordinator(
             BatchProcessFacade batchFacade,
@@ -65,6 +66,10 @@ public class BatchExecutionCoordinator {
 
     public void setTelemetryConsumer(Consumer<TrimTelemetryPayload> telemetryConsumer) {
         this.telemetryConsumer = telemetryConsumer;
+    }
+
+    public void setAutoSubmitPromptConsumer(Consumer<Integer> autoSubmitPromptConsumer) {
+        this.autoSubmitPromptConsumer = autoSubmitPromptConsumer;
     }
 
     public void runAutoDetect(Consumer<VolumeAnalyzer.IntroOutroResult> onSelectedDetected) {
@@ -124,6 +129,9 @@ public class BatchExecutionCoordinator {
             VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
             if (selectedVi != null && results.containsKey(selectedVi.getFile())) {
                 onSelectedDetected.accept(results.get(selectedVi.getFile()));
+            }
+            if (!results.isEmpty() && autoSubmitPromptConsumer != null) {
+                autoSubmitPromptConsumer.accept(results.size());
             }
         });
 

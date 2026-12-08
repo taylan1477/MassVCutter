@@ -11,10 +11,17 @@ import java.util.List;
 public interface TrimRecipeRepository extends JpaRepository<TrimRecipeEntity, Long> {
     List<TrimRecipeEntity> findBySeriesContainingIgnoreCase(String series);
 
-    // Popular: top by downloads
+    List<TrimRecipeEntity> findByOwnerUserIdOrderByCreatedDesc(Long ownerUserId);
+
+    long countByOwnerUserId(Long ownerUserId);
+
     List<TrimRecipeEntity> findTop20ByOrderByDownloadCountDesc();
 
-    // Popular: top by rating (ratingSum/ratingCount where ratingCount > 0)
     @Query("SELECT r FROM TrimRecipeEntity r WHERE r.ratingCount > 0 ORDER BY (r.ratingSum / r.ratingCount) DESC")
     List<TrimRecipeEntity> findTopRated();
+
+    @Query("SELECT r.ownerUserId, COUNT(r), COALESCE(SUM(r.downloadCount), 0) "
+            + "FROM TrimRecipeEntity r WHERE r.ownerUserId IS NOT NULL "
+            + "GROUP BY r.ownerUserId ORDER BY COUNT(r) DESC, COALESCE(SUM(r.downloadCount), 0) DESC")
+    List<Object[]> findCreatorStats();
 }

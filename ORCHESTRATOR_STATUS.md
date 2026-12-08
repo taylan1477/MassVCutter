@@ -57,3 +57,25 @@ Branch: `feat/trimdb-roadmap-v2`
 - Added `DevLoginGatingTest` (default + `prod` profiles returning `403 DEV_LOGIN_DISABLED`) and `FxmlBindingVerificationTest` (verifying all 5 FXML files against controller `@FXML` fields and `#handler` methods).
 - Root (`./mvnw.cmd clean test`): `Tests run: 34, Failures: 0, Errors: 0, Skipped: 0`
 - Backend (`cd trimdb-server && ./mvnw.cmd clean test`): `Tests run: 14, Failures: 0, Errors: 0, Skipped: 0`
+
+---
+
+## Wave 2: Community, Gamification & Security Audit (Items 2 & 3) — COMPLETED
+### Summary
+- **Flyway V3 Migration:** `V3__community_and_gamification.sql` (`recipe_comments`, `recipe_versions`, `users.bio`, `users.custom_title`).
+- **Community & Versioning:**
+  - `RecipeController`: `PUT /api/recipes/{id}` (snapshots V{n} into `recipe_versions`, bumps version, enforces owner/admin), `DELETE /api/recipes/{id}`, `GET /api/recipes/{id}/versions`, `POST /api/recipes/merge`.
+  - `CommentController`: `GET/POST /api/recipes/{id}/comments`, `DELETE /api/recipes/{id}/comments/{commentId}` (owner/admin).
+- **Profiles & Gamification:**
+  - `RankCalculator` (`Novice Cutter` -> `TrimDB Legend`).
+  - `ProfileController`: `GET /api/users/{id}` (safe `PublicProfileDto`, no PII leak), `PUT /api/users/me` (`https://` avatar validation).
+  - `LeaderboardController`: `GET /api/leaderboard/creators`, `GET /api/leaderboard/trimmers`.
+  - Desktop `TrimDbApiClient` updated + Auto-Submit prompt added in `BatchExecutionCoordinator` / `MainController`.
+- **Security Audit Hardening (`SECURITY_AUDIT_REPORT.md`):**
+  - `RateLimitingFilter`: gated `X-Forwarded-For` behind `trimdb.rate-limit.trust-proxy=false` + bounded bucket eviction (`10,000`).
+  - `TelemetryEventRequest`: tightened anti-abuse upper bounds (`videosTrimmed <= 500`, `secondsSaved <= 864000.0`, `bytesSaved <= 1 TiB`, strict `trimMethod` regex).
+  - `JwtTokenService`: enforces `alg == HS256` header check.
+
+### Test Verification (Wave 2)
+- Root (`./mvnw.cmd clean test`): `Tests run: 34, Failures: 0, Errors: 0, Skipped: 0`
+- Backend (`cd trimdb-server && ./mvnw.cmd clean test`): `Tests run: 19, Failures: 0, Errors: 0, Skipped: 0` (Flyway at `v3`, Hibernate `validate` passed)

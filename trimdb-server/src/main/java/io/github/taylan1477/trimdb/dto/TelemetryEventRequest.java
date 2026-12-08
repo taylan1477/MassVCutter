@@ -1,9 +1,11 @@
 package io.github.taylan1477.trimdb.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
@@ -14,17 +16,19 @@ public class TelemetryEventRequest {
 
     @NotNull(message = "videosTrimmed is required")
     @Min(value = 1, message = "videosTrimmed must be >= 1")
-    @Max(value = 10000, message = "videosTrimmed must be <= 10000")
+    @Max(value = 500, message = "videosTrimmed must be <= 500 per batch")
     private Integer videosTrimmed;
 
     @NotNull(message = "secondsSaved is required")
     @PositiveOrZero(message = "secondsSaved must be >= 0")
+    @DecimalMax(value = "864000.0", message = "secondsSaved must be <= 864000.0 per batch")
     private Double secondsSaved;
 
     @PositiveOrZero(message = "bytesSaved must be >= 0")
+    @Max(value = 1099511627776L, message = "bytesSaved must be <= 1 TiB per batch")
     private Long bytesSaved = 0L;
 
-    @Size(max = 64, message = "trimMethod must be <= 64 characters")
+    @Pattern(regexp = "^[A-Z0-9_]{1,64}$", message = "trimMethod must match ^[A-Z0-9_]{1,64}$")
     private String trimMethod = "UNKNOWN";
 
     @Size(max = 32, message = "appVersion must be <= 32 characters")

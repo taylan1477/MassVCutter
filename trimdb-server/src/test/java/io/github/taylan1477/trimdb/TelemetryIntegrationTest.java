@@ -87,5 +87,18 @@ class TelemetryIntegrationTest {
                         .content("{\"videosTrimmed\": 0, \"secondsSaved\": 10.0}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error", is("VALIDATION_FAILED")));
+
+        // Upper-bound anti-abuse validation
+        mockMvc.perform(post("/api/telemetry/events")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"videosTrimmed\": 501, \"secondsSaved\": 10.0, \"trimMethod\": \"MANUAL\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", is("VALIDATION_FAILED")));
+
+        mockMvc.perform(post("/api/telemetry/events")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"videosTrimmed\": 1, \"secondsSaved\": 9999999.0, \"trimMethod\": \"MANUAL\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", is("VALIDATION_FAILED")));
     }
 }

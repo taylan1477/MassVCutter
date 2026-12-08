@@ -16,4 +16,9 @@ public interface TelemetryEventRepository extends JpaRepository<TelemetryEventEn
 
     @Query("SELECT COUNT(e), COALESCE(SUM(e.videosTrimmed), 0), COALESCE(SUM(e.secondsSaved), 0.0), COALESCE(SUM(e.bytesSaved), 0) FROM TelemetryEventEntity e WHERE e.userId = :userId")
     List<Object[]> aggregateByUserId(@Param("userId") Long userId);
+
+    @Query("SELECT e.userId, COALESCE(SUM(e.videosTrimmed), 0), COALESCE(SUM(e.secondsSaved), 0.0) "
+            + "FROM TelemetryEventEntity e WHERE e.userId IS NOT NULL "
+            + "GROUP BY e.userId ORDER BY COALESCE(SUM(e.videosTrimmed), 0) DESC, COALESCE(SUM(e.secondsSaved), 0.0) DESC")
+    List<Object[]> findTrimmerStats();
 }

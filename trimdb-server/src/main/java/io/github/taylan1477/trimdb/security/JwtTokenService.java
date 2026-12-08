@@ -73,6 +73,12 @@ public class JwtTokenService {
             return Optional.empty();
         }
         try {
+            byte[] headerBytes = URL_DECODER.decode(parts[0]);
+            Map<String, Object> header = objectMapper.readValue(headerBytes, new TypeReference<>() {});
+            if (!"HS256".equals(header.get("alg"))) {
+                return Optional.empty();
+            }
+
             String signingInput = parts[0] + "." + parts[1];
             String expectedSig = sign(signingInput);
             if (!MessageDigest.isEqual(

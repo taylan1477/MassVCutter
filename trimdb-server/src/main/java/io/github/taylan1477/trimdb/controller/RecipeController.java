@@ -2,8 +2,13 @@ package io.github.taylan1477.trimdb.controller;
 
 import io.github.taylan1477.trimdb.dto.CreateRecipeRequest;
 import io.github.taylan1477.trimdb.dto.EpisodeTrimDto;
+import io.github.taylan1477.trimdb.dto.MergeRecipesRequest;
+import io.github.taylan1477.trimdb.dto.RecipeVersionDto;
+import io.github.taylan1477.trimdb.dto.UpdateRecipeRequest;
 import io.github.taylan1477.trimdb.entity.EpisodeTrimEntity;
+import io.github.taylan1477.trimdb.entity.RecipeVersionEntity;
 import io.github.taylan1477.trimdb.entity.TrimRecipeEntity;
+import io.github.taylan1477.trimdb.repository.RecipeVersionRepository;
 import io.github.taylan1477.trimdb.repository.TrimRecipeRepository;
 import io.github.taylan1477.trimdb.security.AuthenticatedUser;
 import jakarta.validation.Valid;
@@ -11,23 +16,34 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 @RestController
 @RequestMapping("/api/recipes")
 public class RecipeController {
 
     private final TrimRecipeRepository repository;
+    private final RecipeVersionRepository versionRepository;
+    private final ObjectMapper objectMapper;
 
     @Autowired
-    public RecipeController(TrimRecipeRepository repository) {
+    public RecipeController(
+            TrimRecipeRepository repository,
+            RecipeVersionRepository versionRepository,
+            ObjectMapper objectMapper) {
         this.repository = repository;
+        this.versionRepository = versionRepository;
+        this.objectMapper = objectMapper;
     }
 
     @GetMapping
@@ -60,18 +76,7 @@ public class RecipeController {
         entity.setOwnerUserId(authUser != null ? authUser.id() : null);
         entity.setUpdatedAt(LocalDateTime.now());
 
-        List<EpisodeTrimEntity> episodes = new ArrayList<>();
-        for (EpisodeTrimDto dto : request.getEpisodes()) {
-            EpisodeTrimEntity ep = new EpisodeTrimEntity();
-            ep.setEpisode(dto.getEpisode());
-            ep.setTitle(dto.getTitle());
-            ep.setDuration(dto.getDuration());
-            ep.setIntroStart(dto.getIntroStart());
-            ep.setIntroEnd(dto.getIntroEnd());
-            ep.setOutroStart(dto.getOutroStart());
-            ep.setOutroEnd(dto.getOutroEnd());
-            episodes.add(ep);
-        }
+        List<EpisodeTrimEntity> episodes = toEpisodeEntities(request.getEpisodes());
         entity.setEpisodes(episodes);
         entity.setEpisodeCount(episodes.size());
 
@@ -79,9 +84,137 @@ public class RecipeController {
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
 
+    @PutMapping("/{id}")
+    @Transactional
+    public ResponseEntity<?> updateRecipe(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateRecipeRequest request,
+            @AuthenticationPrincipal AuthenticatedUser authUser) {
+        var opt = repository.findById(id);
+        if (opt.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        TrimRecipeEntity recipe = opt.get();
+        if (!isOwnerOrAdmin(recipe, authUser)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "FORBIDDEN", "message", "Only the recipe owner can update this recipe"));
+        }
+
+        // Snapshot previous version before mutating
+        RecipeVersionEntity snapshot = new RecipeVersionEntity();
+        snapshot.setRecipeId(recipe.getId());
+        snapshot.setVersionNumber(recipe.getVersion() != null ? recipe.getVersion() : 1);
+        snapshot.setSeries(recipe.getSeries());
+        snapshot.setDescription(recipe.getDescription());
+        snapshot.setEpisodeCount(recipe.getEpisodeCount());
+        snapshot.setEpisodesJson(objectMapper.writeValueAsString(recipe.getEpisodes()));
+        snapshot.setEditedByUserId(authUser.id());
+        snapshot.setChangeNote(request.getChangeNote());
+        versionRepository.save(snapshot);
+
+        int currentVer = recipe.getVersion() != null ? recipe.getVersion() : 1;
+        recipe.setVersion(currentVer + 1);
+        recipe.setSeries(request.getSeries().trim());
+        recipe.setDescription(request.getDescription());
+        recipe.setUpdatedAt(LocalDateTime.now());
+
+        List<EpisodeTrimEntity> updatedEpisodes = toEpisodeEntities(request.getEpisodes());
+        recipe.getEpisodes().clear();
+        recipe.getEpisodes().addAll(updatedEpisodes);
+        recipe.setEpisodeCount(updatedEpisodes.size());
+
+        return ResponseEntity.ok(repository.save(recipe));
+    }
+
+    @DeleteMapping("/{id}")
+    @Transactional
+    public ResponseEntity<?> deleteRecipe(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthenticatedUser authUser) {
+        var opt = repository.findById(id);
+        if (opt.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        TrimRecipeEntity recipe = opt.get();
+        if (!isOwnerOrAdmin(recipe, authUser)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "FORBIDDEN", "message", "Only the recipe owner can delete this recipe"));
+        }
+        repository.delete(recipe);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{id}/versions")
+    public ResponseEntity<List<RecipeVersionDto>> getRecipeVersions(@PathVariable Long id) {
+        if (!repository.existsById(id)) {
+            return ResponseEntity.notFound().build();
+        }
+        List<RecipeVersionDto> versions = versionRepository.findByRecipeIdOrderByVersionNumberDesc(id)
+                .stream()
+                .map(v -> new RecipeVersionDto(
+                        v.getId(),
+                        v.getRecipeId(),
+                        v.getVersionNumber(),
+                        v.getSeries(),
+                        v.getDescription(),
+                        v.getEpisodeCount(),
+                        v.getChangeNote(),
+                        v.getEditedByUserId(),
+                        v.getCreatedAt()
+                ))
+                .toList();
+        return ResponseEntity.ok(versions);
+    }
+
+    @PostMapping("/merge")
+    @Transactional
+    public ResponseEntity<?> mergeRecipes(
+            @Valid @RequestBody MergeRecipesRequest request,
+            @AuthenticationPrincipal AuthenticatedUser authUser) {
+        Map<Integer, EpisodeTrimEntity> mergedByEpisode = new TreeMap<>();
+        List<Long> missingIds = new ArrayList<>();
+
+        for (Long sourceId : request.getSourceRecipeIds()) {
+            var opt = repository.findById(sourceId);
+            if (opt.isEmpty()) {
+                missingIds.add(sourceId);
+                continue;
+            }
+            for (EpisodeTrimEntity srcEp : opt.get().getEpisodes()) {
+                if (srcEp.getEpisode() == null) {
+                    continue;
+                }
+                mergedByEpisode.putIfAbsent(srcEp.getEpisode(), copyEpisode(srcEp));
+            }
+        }
+
+        if (!missingIds.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("error", "SOURCE_NOT_FOUND", "missingRecipeIds", missingIds));
+        }
+        if (mergedByEpisode.isEmpty()) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "EMPTY_MERGE", "message", "Source recipes contain no episodes to merge"));
+        }
+
+        TrimRecipeEntity merged = new TrimRecipeEntity();
+        merged.setVersion(1);
+        merged.setSeries(request.getSeries().trim());
+        merged.setDescription(request.getDescription());
+        merged.setContributor(authUser != null ? authUser.displayName() : "Anonymous");
+        merged.setOwnerUserId(authUser != null ? authUser.id() : null);
+        merged.setUpdatedAt(LocalDateTime.now());
+
+        List<EpisodeTrimEntity> episodes = new ArrayList<>(mergedByEpisode.values());
+        episodes.sort(Comparator.comparing(EpisodeTrimEntity::getEpisode));
+        merged.setEpisodes(episodes);
+        merged.setEpisodeCount(episodes.size());
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(repository.save(merged));
+    }
+
     // ── Community Endpoints ────────────────────────────────────────────────────
 
-    /** Increment download count when a recipe is applied. */
     @PostMapping("/{id}/download")
     public ResponseEntity<Map<String, Object>> incrementDownload(@PathVariable Long id) {
         return repository.findById(id).map(recipe -> {
@@ -93,12 +226,10 @@ public class RecipeController {
         }).orElse(ResponseEntity.notFound().build());
     }
 
-    /** Submit a 1-5 star rating for a recipe. */
     @PostMapping("/{id}/rate")
     public ResponseEntity<Map<String, Object>> rateRecipe(
             @PathVariable Long id,
             @RequestParam int score) {
-
         if (score < 1 || score > 5) {
             return ResponseEntity.badRequest().build();
         }
@@ -114,7 +245,6 @@ public class RecipeController {
         }).orElse(ResponseEntity.notFound().build());
     }
 
-    /** Report a recipe as having incorrect timings. */
     @PostMapping("/{id}/report")
     public ResponseEntity<Map<String, Object>> reportRecipe(@PathVariable Long id) {
         return repository.findById(id).map(recipe -> {
@@ -126,13 +256,49 @@ public class RecipeController {
         }).orElse(ResponseEntity.notFound().build());
     }
 
-    /** Get popular recipes: top by downloads + top by rating, merged and deduplicated. */
     @GetMapping("/popular")
     public List<TrimRecipeEntity> getPopularRecipes() {
-        // LinkedHashMap preserves insertion order and deduplicates by ID
         Map<Long, TrimRecipeEntity> seen = new LinkedHashMap<>();
         repository.findTop20ByOrderByDownloadCountDesc().forEach(r -> seen.put(r.getId(), r));
         repository.findTopRated().forEach(r -> seen.putIfAbsent(r.getId(), r));
         return new ArrayList<>(seen.values());
+    }
+
+    private boolean isOwnerOrAdmin(TrimRecipeEntity recipe, AuthenticatedUser user) {
+        if (user == null) {
+            return false;
+        }
+        if ("ADMIN".equalsIgnoreCase(user.role())) {
+            return true;
+        }
+        return recipe.getOwnerUserId() != null && recipe.getOwnerUserId().equals(user.id());
+    }
+
+    private List<EpisodeTrimEntity> toEpisodeEntities(List<EpisodeTrimDto> dtos) {
+        List<EpisodeTrimEntity> episodes = new ArrayList<>();
+        for (EpisodeTrimDto dto : dtos) {
+            EpisodeTrimEntity ep = new EpisodeTrimEntity();
+            ep.setEpisode(dto.getEpisode());
+            ep.setTitle(dto.getTitle());
+            ep.setDuration(dto.getDuration());
+            ep.setIntroStart(dto.getIntroStart());
+            ep.setIntroEnd(dto.getIntroEnd());
+            ep.setOutroStart(dto.getOutroStart());
+            ep.setOutroEnd(dto.getOutroEnd());
+            episodes.add(ep);
+        }
+        return episodes;
+    }
+
+    private EpisodeTrimEntity copyEpisode(EpisodeTrimEntity src) {
+        EpisodeTrimEntity ep = new EpisodeTrimEntity();
+        ep.setEpisode(src.getEpisode());
+        ep.setTitle(src.getTitle());
+        ep.setDuration(src.getDuration());
+        ep.setIntroStart(src.getIntroStart());
+        ep.setIntroEnd(src.getIntroEnd());
+        ep.setOutroStart(src.getOutroStart());
+        ep.setOutroEnd(src.getOutroEnd());
+        return ep;
     }
 }

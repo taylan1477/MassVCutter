@@ -44,6 +44,7 @@ trimdb:
     enabled: ${TRIMDB_RATE_LIMIT_ENABLED:true}
     requests-per-minute: ${TRIMDB_RATE_LIMIT_PER_MINUTE:60}
     write-requests-per-minute: ${TRIMDB_WRITE_RATE_LIMIT_PER_MINUTE:15}
+    trust-proxy: ${TRIMDB_TRUST_PROXY:false}
 
 logging:
   level:

@@ -56,4 +56,25 @@ class RateLimitingFilterTest {
             assertEquals(200, healthRes.getStatus());
         }
     }
+
+    @Test
+    void ignoresSpoofedXForwardedForWhenTrustProxyIsFalse() throws Exception {
+        RateLimitingFilter filter = new RateLimitingFilter(true, 2, 2, false);
+
+        for (int i = 0; i < 2; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/recipes");
+            req.setRemoteAddr("10.0.0.99");
+            req.addHeader("X-Forwarded-For", "1.2.3." + i);
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, new MockFilterChain());
+            assertEquals(200, res.getStatus());
+        }
+
+        MockHttpServletRequest third = new MockHttpServletRequest("GET", "/api/recipes");
+        third.setRemoteAddr("10.0.0.99");
+        third.addHeader("X-Forwarded-For", "9.9.9.9");
+        MockHttpServletResponse thirdRes = new MockHttpServletResponse();
+        filter.doFilter(third, thirdRes, new MockFilterChain());
+        assertEquals(429, thirdRes.getStatus());
+    }
 }

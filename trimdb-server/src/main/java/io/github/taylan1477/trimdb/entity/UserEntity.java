@@ -27,6 +27,12 @@ public class UserEntity {
     @Column(name = "avatar_url", length = 512)
     private String avatarUrl;
 
+    @Column(length = 500)
+    private String bio;
+
+    @Column(name = "custom_title", length = 80)
+    private String customTitle;
+
     @Column(nullable = false, length = 32)
     private String role = "USER";
 

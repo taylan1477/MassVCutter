@@ -4,6 +4,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -18,20 +19,29 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class RateLimitingFilter extends OncePerRequestFilter {
 
     private static final long WINDOW_MS = 60_000L;
+    private static final int MAX_BUCKET_ENTRIES = 10_000;
     private static final Set<String> WRITE_METHODS = Set.of("POST", "PUT", "DELETE", "PATCH");
 
     private final boolean enabled;
     private final int requestsPerMinute;
     private final int writeRequestsPerMinute;
+    private final boolean trustProxy;
     private final ConcurrentHashMap<String, WindowBucket> buckets = new ConcurrentHashMap<>();
 
+    public RateLimitingFilter(boolean enabled, int requestsPerMinute, int writeRequestsPerMinute) {
+        this(enabled, requestsPerMinute, writeRequestsPerMinute, false);
+    }
+
+    @Autowired
     public RateLimitingFilter(
             @Value("${trimdb.rate-limit.enabled:true}") boolean enabled,
             @Value("${trimdb.rate-limit.requests-per-minute:60}") int requestsPerMinute,
-            @Value("${trimdb.rate-limit.write-requests-per-minute:15}") int writeRequestsPerMinute) {
+            @Value("${trimdb.rate-limit.write-requests-per-minute:15}") int writeRequestsPerMinute,
+            @Value("${trimdb.rate-limit.trust-proxy:false}") boolean trustProxy) {
         this.enabled = enabled;
         this.requestsPerMinute = requestsPerMinute;
         this.writeRequestsPerMinute = writeRequestsPerMinute;
+        this.trustProxy = trustProxy;
     }
 
     public void reset() {
@@ -43,8 +53,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         if (!enabled) {
             return true;
         }
-        String path = request.getRequestURI();
-        return "/api/health".equals(path);
+        return "/api/health".equals(request.getRequestURI());
     }
 
     @Override
@@ -59,6 +68,10 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         String key = clientIp + (isWrite ? ":WRITE" : ":READ");
 
         long now = System.currentTimeMillis();
+        if (buckets.size() > MAX_BUCKET_ENTRIES) {
+            buckets.entrySet().removeIf(e -> now - e.getValue().windowStartMs >= WINDOW_MS);
+        }
+
         WindowBucket bucket = buckets.compute(key, (k, existing) -> {
             if (existing == null || now - existing.windowStartMs >= WINDOW_MS) {
                 return new WindowBucket(now, new AtomicInteger(1));
@@ -84,9 +97,11 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     }
 
     private String extractClientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
+        if (trustProxy) {
+            String forwarded = request.getHeader("X-Forwarded-For");
+            if (forwarded != null && !forwarded.isBlank()) {
+                return forwarded.split(",")[0].trim();
+            }
         }
         return request.getRemoteAddr() != null ? request.getRemoteAddr() : "unknown";
     }
