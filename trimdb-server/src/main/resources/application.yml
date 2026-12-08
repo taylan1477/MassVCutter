@@ -39,7 +39,7 @@ trimdb:
   auth:
     jwt-secret: ${TRIMDB_JWT_SECRET:local-dev-only-secret-key-please-change-in-production-32bytes}
     jwt-expiration-seconds: ${TRIMDB_JWT_EXPIRATION_SECONDS:604800}
-    dev-login-enabled: ${TRIMDB_DEV_LOGIN_ENABLED:true}
+    dev-login-enabled: ${TRIMDB_DEV_LOGIN_ENABLED:false}
   rate-limit:
     enabled: ${TRIMDB_RATE_LIMIT_ENABLED:true}
     requests-per-minute: ${TRIMDB_RATE_LIMIT_PER_MINUTE:60}

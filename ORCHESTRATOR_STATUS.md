@@ -49,3 +49,11 @@ Branch: `feat/trimdb-roadmap-v2`
 - Root (`./mvnw.cmd clean test`): `Tests run: 33, Failures: 0, Errors: 0, Skipped: 0` (BUILD SUCCESS)
 - Backend (`cd trimdb-server && ./mvnw.cmd clean test`): `Tests run: 12, Failures: 0, Errors: 0, Skipped: 0` (BUILD SUCCESS; Flyway at `v2`, Hibernate `validate` passed on PostgreSQL 15.17)
 - Docker Compose (`docker compose -f trimdb-server/docker-compose.yml config`): Exit code `0`
+
+---
+
+## Pre-Wave-2 Verification & Fixes — COMPLETED
+- Gated `/api/auth/dev-login` to explicit `dev` profile (`application-dev.yml`), defaulting `trimdb.auth.dev-login-enabled` to `false` in `application.yml`, `application-prod.yml`, and `docker-compose.yml`.
+- Added `DevLoginGatingTest` (default + `prod` profiles returning `403 DEV_LOGIN_DISABLED`) and `FxmlBindingVerificationTest` (verifying all 5 FXML files against controller `@FXML` fields and `#handler` methods).
+- Root (`./mvnw.cmd clean test`): `Tests run: 34, Failures: 0, Errors: 0, Skipped: 0`
+- Backend (`cd trimdb-server && ./mvnw.cmd clean test`): `Tests run: 14, Failures: 0, Errors: 0, Skipped: 0`

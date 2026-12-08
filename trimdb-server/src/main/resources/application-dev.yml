@@ -1,0 +1,3 @@
+trimdb:
+  auth:
+    dev-login-enabled: true

@@ -10,9 +10,10 @@ This guide covers steps that require external credentials or cloud accounts so l
    ```powershell
    docker compose -f trimdb-server/docker-compose.yml up -d db
    ```
-2. Start `trimdb-server` in `dev` mode (default):
+2. Start `trimdb-server` in `dev` mode (`dev-login` is disabled by default and strictly off in `prod`):
    ```powershell
    $env:JAVA_HOME="C:\Users\taycore\.jdks\jdk-23"
+   $env:SPRING_PROFILES_ACTIVE="dev"
    cd trimdb-server
    .\mvnw.cmd spring-boot:run
    ```
