@@ -10,26 +10,30 @@
 <?import javafx.scene.layout.VBox?>
 <?import javafx.scene.text.Font?>
 
-<VBox spacing="16" prefWidth="400" xmlns="http://javafx.com/javafx/23" xmlns:fx="http://javafx.com/fxml/1"
+<VBox spacing="16" prefWidth="440" xmlns="http://javafx.com/javafx/23" xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="io.github.taylan1477.massvideocutter.ui.ExportDialogController">
     <padding>
         <Insets top="20" right="20" bottom="20" left="20" />
     </padding>
 
     <!-- Title -->
-    <Label text="📦 Export Trim Recipe" styleClass="settings-title">
+    <Label text="&#128230; Export Trim Recipe" styleClass="settings-title">
         <font><Font size="18.0" /></font>
     </Label>
-    
-    <Label text="Export your intro/outro detection results to share with others." 
+
+    <Label text="Export your intro/outro detection results to share with others."
            wrapText="true" styleClass="settings-hint" />
 
     <Separator />
 
-    <!-- Series Name -->
+    <!-- Series Name + AniList Auto-Fill -->
     <VBox spacing="4">
         <Label text="SERIES NAME" styleClass="section-label" />
-        <TextField fx:id="seriesNameField" promptText="e.g. One Piece, Naruto, etc." />
+        <HBox spacing="8" alignment="CENTER_LEFT">
+            <TextField fx:id="seriesNameField" HBox.hgrow="ALWAYS" promptText="e.g. One Piece, Naruto, etc." />
+            <Button fx:id="autoFillMetadataButton" text="Auto-Fill" onAction="#handleAutoFillMetadata" prefHeight="28" />
+        </HBox>
+        <Label fx:id="metadataStatusLabel" text="" wrapText="true" styleClass="settings-hint" />
     </VBox>
 
     <!-- Description -->
