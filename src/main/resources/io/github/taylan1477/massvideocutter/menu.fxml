@@ -94,8 +94,11 @@
             <Insets top="8" right="8" bottom="8" left="8" />
          </padding>
          
-         <!-- Video Player -->
-         <MediaView fx:id="mediaView" fitHeight="340.0" fitWidth="700.0" />
+         <!-- Video Player (MediaView for live playback + ImageView for FFmpeg frame preview) -->
+         <StackPane alignment="CENTER" prefHeight="340.0" prefWidth="700.0">
+            <MediaView fx:id="mediaView" fitHeight="340.0" fitWidth="700.0" />
+            <ImageView fx:id="framePreviewView" fitHeight="340.0" fitWidth="700.0" preserveRatio="true" visible="false" managed="false" />
+         </StackPane>
          
          <!-- Combined Timeline + Waveform -->
          <StackPane fx:id="timelineContainer" maxWidth="Infinity" prefHeight="60.0">

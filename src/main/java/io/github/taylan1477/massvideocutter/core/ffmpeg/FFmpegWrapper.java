@@ -2,6 +2,7 @@ package io.github.taylan1477.massvideocutter.core.ffmpeg;
 
 import io.github.taylan1477.massvideocutter.core.ffmpeg.command.CompositeCommandBuilder;
 import io.github.taylan1477.massvideocutter.core.ffmpeg.command.FFmpegCommandBuilder;
+import io.github.taylan1477.massvideocutter.util.VideoFormats;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,16 +42,14 @@ public class FFmpegWrapper {
     }
 
     public boolean trimVideo(String inputPath, String outputPath, String startTime, String duration) {
-        String inputExt = getFileExtension(inputPath).toLowerCase();
-
-        // If not mp4, convert outputPath to .mp4
-        if (!inputExt.equals("mp4")) {
-            outputPath = outputPath.replaceAll("\\.[^.]+$", "") + ".mp4";
-            logger.debug("Adjusted outputPath to mp4: {}", outputPath);
+        if (inputPath == null || inputPath.isBlank() || outputPath == null || outputPath.isBlank()) {
+            logger.error("Input or output path cannot be null/blank");
+            return false;
         }
+        String inputExt = VideoFormats.getExtension(inputPath);
 
         FFmpegCommandBuilder builder = FFmpegCommandFactory.getBuilder(inputExt);
-        logger.debug("Selected builder: {}", builder.getClass().getSimpleName());
+        logger.debug("Selected builder: {} for extension: {}", builder.getClass().getSimpleName(), inputExt);
 
         List<List<String>> commandList;
 
@@ -69,12 +68,17 @@ public class FFmpegWrapper {
 
             try {
                 Process process = processBuilder.start();
+                StringBuilder lastOutput = new StringBuilder();
 
                 try (BufferedReader reader = new BufferedReader(
                         new InputStreamReader(process.getInputStream()))) {
                     String line;
                     while ((line = reader.readLine()) != null) {
                         logger.trace("FFmpeg output: {}", line);
+                        if (lastOutput.length() > 2000) {
+                            lastOutput.delete(0, lastOutput.length() - 1000);
+                        }
+                        lastOutput.append(line).append('\n');
                     }
                 }
 
@@ -87,7 +91,7 @@ public class FFmpegWrapper {
 
                 int exitCode = process.exitValue();
                 if (exitCode != 0) {
-                    logger.warn("FFmpeg process exited with non-zero code: {}", exitCode);
+                    logger.warn("FFmpeg process exited with non-zero code: {}\n{}", exitCode, lastOutput);
                     return false;
                 }
             } catch (IOException e) {
@@ -100,12 +104,6 @@ public class FFmpegWrapper {
             }
         }
         return true;
-    }
-
-    private String getFileExtension(String filename) {
-        int lastDot = filename.lastIndexOf(".");
-        if (lastDot == -1) return "";
-        return filename.substring(lastDot + 1);
     }
 
     public Process executeSilenceDetect(String inputPath,

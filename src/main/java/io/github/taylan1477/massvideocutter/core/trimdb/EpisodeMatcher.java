@@ -1,6 +1,7 @@
 package io.github.taylan1477.massvideocutter.core.trimdb;
 
 import io.github.taylan1477.massvideocutter.model.EpisodeTrim;
+import io.github.taylan1477.massvideocutter.util.VideoFormats;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -78,8 +79,8 @@ public class EpisodeMatcher {
 
     public static int extractEpisodeNumber(String filename, String seriesName) {
         // Clean filename extension and resolution first to avoid matching them as episode numbers (e.g. 1080p, 720p, 4k)
-        String cleanName = filename.replaceAll("(?i)\\b(1080p|720p|480p|4k)\\b", "")
-                                   .replaceAll("\\.(mp4|mkv|avi|ts|mov|webm|flv)$", "");
+        String cleanName = VideoFormats.stripVideoExtension(filename)
+                                   .replaceAll("(?i)\\b(1080p|720p|480p|4k)\\b", "");
 
         // Strip out common tokens from series name to avoid false positives (e.g. "2nd", "2")
         if (seriesName != null && !seriesName.isEmpty()) {

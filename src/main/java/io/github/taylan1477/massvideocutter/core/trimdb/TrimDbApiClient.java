@@ -28,7 +28,7 @@ public class TrimDbApiClient {
 
     private static final Logger logger = LoggerFactory.getLogger(TrimDbApiClient.class);
 
-    private static final String DEFAULT_BASE_URL = "http://localhost:8080";
+    private static final String DEFAULT_BASE_URL = "http://localhost:8081";
     private static final Duration TIMEOUT = Duration.ofSeconds(15);
 
     private final HttpClient httpClient;

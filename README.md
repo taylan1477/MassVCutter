@@ -9,6 +9,8 @@ A JavaFX-based desktop application for automatically detecting and removing intr
 ### Currently Implemented
 - **Manual Trim** - Set custom start/end points with draggable timeline markers
 - **Audio Analysis (Anime Mode)** - Volume-based intro/outro detection using FFmpeg astats
+- **TrimDB Online Library & Browser** - Search, download, upload, rate (1-5★), and report community trim recipes
+- **Offline Trim Recipes** - Export/import .trimrecipe JSON files with episode auto-matching
 - **Batch Processing** - Analyze and trim multiple videos with detection caching
 - **Drag & Drop** - Import videos by dragging files into the app
 - **Waveform Visualization** - Real-time audio visualization on timeline with caching
@@ -42,6 +44,8 @@ A JavaFX-based desktop application for automatically detecting and removing intr
 |-----------|------------|
 | UI Framework | JavaFX 23 |
 | Video Processing | FFmpeg |
+| Backend Framework | Spring Boot 4 |
+| Database & Migration | PostgreSQL 15 + Flyway |
 | Build Tool | Maven |
 | Language | Java 23 |
 
@@ -132,15 +136,17 @@ src/main/java/com/example/massvideocutter/
 ## Group 4: TrimDB (Community Trim Database) 🌐
 
 ### Completed ✅
-- [x] **Offline MVP** - Export/Import JSON `.trimrecipe` files
-- [x] **Episode Matching** - Duration-based video matching
-- [x] **Backend Skeleton** - Spring Boot 3 + PostgreSQL server setup (API endpoints)
+- [x] **Offline MVP** - Export/Import JSON .trimrecipe files
+- [x] **Episode Matching** - Duration & regex-based video matching
+- [x] **Backend Server** - Spring Boot 4 + PostgreSQL + Flyway migrations
+- [x] **TrimDB Browser UI** - Search, preview, and apply recipes directly inside the app
+- [x] **Community Curation** - 1-5 star ratings, download counters, and report system
+- [x] **Direct Cloud Upload** - Upload recipes to TrimDB server from Export Dialog
 
 ### Planned 📋
-- [ ] **TrimDB Browser UI** - Search and apply recipes online
-- [ ] **Cloud Storage** - Cloudflare R2 / S3 integration
-- [ ] **Community Features** - Upvote, report, and comment on recipes
-
+- [ ] **Cloud Storage** - Cloudflare R2 / S3 integration for large-scale recipe archives
+- [ ] **Comments & Discussions** - Community discussions on recipe accuracy
+- [ ] **User Accounts (OAuth2)** - Google/GitHub authentication for contributors
 
 ## Group 3: Developer Experience (DX) 🛠️
 

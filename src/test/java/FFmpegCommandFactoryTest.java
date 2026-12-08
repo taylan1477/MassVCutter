@@ -13,9 +13,19 @@ class FFmpegCommandFactoryTest {
     @ParameterizedTest(name = "[{index}] {0} uzantısı → {1}")
     @CsvSource({
             "mp4, MP4CommandBuilder",
+            "m4v, MP4CommandBuilder",
+            "mov, MP4CommandBuilder",
+            "mkv, MKVCommandBuilder",
+            "MKV, MKVCommandBuilder",
             "ts, TSCommandBuilder",
+            "m2ts, TSCommandBuilder",
+            "avi, GenericCommandBuilder",
+            "webm, GenericCommandBuilder",
+            "wmv, GenericCommandBuilder",
+            "flv, GenericCommandBuilder",
             "MP4, MP4CommandBuilder",
-            "mP4, MP4CommandBuilder"
+            "mP4, MP4CommandBuilder",
+            ".mkv, MKVCommandBuilder"
     })
     void shouldReturnCorrectBuilderForExtension(String extension, String expectedBuilder) {
         FFmpegCommandBuilder builder = FFmpegCommandFactory.getBuilder(extension);
@@ -27,7 +37,7 @@ class FFmpegCommandFactoryTest {
     @Test
     @DisplayName("Desteklenmeyen Format İçin Hata Fırlatma")
     void shouldThrowForUnsupportedFormats() {
-        String[] unsupportedFormats = {"avi", "mov", "flv", ""};
+        String[] unsupportedFormats = {"txt", "pdf", "jpg", "exe", ""};
 
         for (String format : unsupportedFormats) {
             assertThrows(UnsupportedOperationException.class, () ->
@@ -46,7 +56,7 @@ class FFmpegCommandFactoryTest {
             IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                     () -> FFmpegCommandFactory.getBuilder(null));
 
-            assertEquals("Dosya uzantısı null olamaz", exception.getMessage());
+            assertEquals("File extension cannot be null", exception.getMessage());
         }
 
         @Test

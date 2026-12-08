@@ -2,6 +2,7 @@ package io.github.taylan1477.massvideocutter.ui;
 
 import io.github.taylan1477.massvideocutter.core.*;
 import io.github.taylan1477.massvideocutter.core.ffmpeg.FFmpegWrapper;
+import io.github.taylan1477.massvideocutter.core.ffmpeg.VideoPreviewHelper;
 import io.github.taylan1477.massvideocutter.core.trimdb.EpisodeMatcher;
 import io.github.taylan1477.massvideocutter.core.trimdb.RecipeManager;
 import io.github.taylan1477.massvideocutter.core.trimdb.TrimDbApiClient;
@@ -11,6 +12,7 @@ import io.github.taylan1477.massvideocutter.model.TrimRecipe;
 import io.github.taylan1477.massvideocutter.model.VideoItem;
 import io.github.taylan1477.massvideocutter.util.AppSettings;
 import io.github.taylan1477.massvideocutter.util.ProgressUpdater;
+import io.github.taylan1477.massvideocutter.util.VideoFormats;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import javafx.application.Platform;
@@ -56,6 +58,7 @@ public class MainController {
     @FXML private MenuBar menuBar;
     @FXML private ProgressBar progressBar;
     @FXML private MediaView mediaView;
+    @FXML private ImageView framePreviewView;
     @FXML private ImageView introImage;
     @FXML private ImageView outroImage;
 
@@ -91,10 +94,15 @@ public class MainController {
     // Guard flag: marker'lar programatik set edilirken saveCurrentTrimToMemory()'nin tetiklenmemesi için
     private boolean isRestoringMarkers = false;
 
-    // Supported video extensions
-    private static final List<String> VIDEO_EXTENSIONS = List.of(
-            ".mp4", ".mkv", ".ts", ".avi", ".mov", ".webm", ".flv"
-    );
+    // Hybrid preview state (non-H.264 / unplayable containers use FFmpeg frame preview)
+    private volatile File framePreviewFile;
+    private final java.util.concurrent.atomic.AtomicLong frameRequestSeq = new java.util.concurrent.atomic.AtomicLong(0);
+    private final java.util.concurrent.ExecutorService frameExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "frame-preview-worker");
+                t.setDaemon(true);
+                return t;
+            });
 
     @FXML
     public void initialize() {
@@ -233,12 +241,12 @@ public class MainController {
                         }
                         
                         VideoItem currentVi = fileListView.getSelectionModel().getSelectedItem();
-                        if (targetItems.contains(currentVi) && mediaPlayer != null) {
-                            double duration = mediaPlayer.getTotalDuration().toSeconds();
+                        double currentDuration = getCurrentVideoDuration();
+                        if (targetItems.contains(currentVi) && currentDuration > 0) {
                             timelineControl.setStartMarker(0);
-                            timelineControl.setEndMarker(duration);
+                            timelineControl.setEndMarker(currentDuration);
                             startTimeLabel.setText("START: 00:00");
-                            endTimeLabel.setText("END: " + formatTime(duration));
+                            endTimeLabel.setText("END: " + formatTime(currentDuration));
                         }
                         
                         fileListView.refresh();
@@ -307,8 +315,8 @@ public class MainController {
                         double start = 0;
                         double end = 0;
 
-                        if (vi.equals(fileListView.getSelectionModel().getSelectedItem()) && mediaPlayer != null) {
-                            duration = mediaPlayer.getTotalDuration().toSeconds();
+                        if (vi.equals(fileListView.getSelectionModel().getSelectedItem()) && getCurrentVideoDuration() > 0) {
+                            duration = getCurrentVideoDuration();
                             start = timelineControl.getStartMarker();
                             end = timelineControl.getEndMarker();
                         } else {
@@ -504,8 +512,7 @@ public class MainController {
     }
 
     private boolean isVideoFile(File file) {
-        String name = file.getName().toLowerCase();
-        return VIDEO_EXTENSIONS.stream().anyMatch(name::endsWith);
+        return VideoFormats.isVideoFile(file);
     }
 
     private void setupMethodSelector() {
@@ -663,21 +670,34 @@ public class MainController {
             double time = timelineControl.getStartMarker();
             startTimeLabel.setText("START: " + formatTime(time));
             // Sadece kullanıcı manuel hareket ettirdiğinde kaydet, programatik restore sırasında değil
-            if (!isRestoringMarkers) saveCurrentTrimToMemory();
+            if (!isRestoringMarkers) {
+                saveCurrentTrimToMemory();
+                if (framePreviewFile != null) {
+                    requestFramePreview(framePreviewFile, time);
+                }
+            }
         });
 
         timelineControl.setOnEndMarkerChanged(() -> {
             double time = timelineControl.getEndMarker();
             endTimeLabel.setText("END: " + formatTime(time));
             // Sadece kullanıcı manuel hareket ettirdiğinde kaydet, programatik restore sırasında değil
-            if (!isRestoringMarkers) saveCurrentTrimToMemory();
+            if (!isRestoringMarkers) {
+                saveCurrentTrimToMemory();
+                if (framePreviewFile != null) {
+                    requestFramePreview(framePreviewFile, time);
+                }
+            }
         });
 
         timelineControl.setOnSeek(() -> {
+            double time = timelineControl.getCurrentTime();
             if (mediaPlayer != null) {
-                double time = timelineControl.getCurrentTime();
                 mediaPlayer.seek(javafx.util.Duration.seconds(time));
                 currentTimeLabel.setText(formatTime(time) + " / " + formatTime(timelineControl.getDuration()));
+            } else if (framePreviewFile != null) {
+                currentTimeLabel.setText(formatTime(time) + " / " + formatTime(timelineControl.getDuration()));
+                requestFramePreview(framePreviewFile, time);
             }
         });
     }
@@ -702,14 +722,8 @@ public class MainController {
         double start = timelineControl.getStartMarker();
         double end = timelineControl.getEndMarker();
 
-        // Süreyi güvenli oku: mediaPlayer hazır değilse 0
-        double duration = 0;
-        if (mediaPlayer != null) {
-            javafx.util.Duration d = mediaPlayer.getTotalDuration();
-            if (d != null && !d.isUnknown() && !d.isIndefinite()) {
-                duration = d.toSeconds();
-            }
-        }
+        // Süreyi güvenli oku: mediaPlayer hazır değilse timeline fallback
+        double duration = getCurrentVideoDuration();
 
         // end marker 0 ise ve geçerli bir süre varsa max'a eşitle
         if (end <= 0 && duration > 0) end = duration;
@@ -726,7 +740,8 @@ public class MainController {
      */
     private void applyCurrentTrimToAll() {
         VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
-        if (selectedVi == null || mediaPlayer == null) {
+        double selectedDuration = getCurrentVideoDuration();
+        if (selectedVi == null || selectedDuration <= 0) {
             infoLabel.setText("Please select a video first.");
             return;
         }
@@ -737,7 +752,7 @@ public class MainController {
         for (VideoItem vi : fileListView.getItems()) {
             File file = vi.getFile();
             double duration = file.equals(selectedVi.getFile())
-                    ? mediaPlayer.getTotalDuration().toSeconds()
+                    ? selectedDuration
                     : 0;
 
             VolumeAnalyzer.IntroOutroResult result = new VolumeAnalyzer.IntroOutroResult(
@@ -757,8 +772,9 @@ public class MainController {
     private void handleImportButtonAction() {
         FileChooser fileChooser = new FileChooser();
         fileChooser.setTitle("Select Videos");
-        fileChooser.getExtensionFilters().add(
-                new FileChooser.ExtensionFilter("Video Files", "*.mp4", "*.ts", "*.mkv", "*.avi", "*.mov")
+        fileChooser.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter("Video Files", VideoFormats.getFileChooserPatterns()),
+                new FileChooser.ExtensionFilter("All Files", "*.*")
         );
         
         String lastDirStr = AppSettings.getInstance().getLastOpenedDirectory();
@@ -792,68 +808,99 @@ public class MainController {
     // Waveform cache to avoid reloading
     private java.util.Map<String, double[]> waveformCache = new java.util.HashMap<>();
 
+    private double getCurrentVideoDuration() {
+        if (mediaPlayer != null) {
+            Duration d = mediaPlayer.getTotalDuration();
+            if (d != null && !d.isUnknown() && !d.isIndefinite()) {
+                return d.toSeconds();
+            }
+        }
+        return timelineControl != null ? timelineControl.getDuration() : 0;
+    }
+
+    private void showLivePlayerMode() {
+        framePreviewFile = null;
+        if (framePreviewView != null) {
+            framePreviewView.setImage(null);
+            framePreviewView.setVisible(false);
+            framePreviewView.setManaged(false);
+        }
+        if (mediaView != null) {
+            mediaView.setVisible(true);
+            mediaView.setManaged(true);
+        }
+    }
+
+    private void showFramePreviewMode(File file) {
+        framePreviewFile = file;
+        if (mediaView != null) {
+            mediaView.setMediaPlayer(null);
+            mediaView.setVisible(false);
+            mediaView.setManaged(false);
+        }
+        if (framePreviewView != null) {
+            framePreviewView.setVisible(true);
+            framePreviewView.setManaged(true);
+        }
+    }
+
     private void playVideo(File file) {
         if (mediaPlayer != null) {
             mediaPlayer.stop();
+            mediaPlayer.dispose();
+            mediaPlayer = null;
         }
+        if (mediaView != null) {
+            mediaView.setMediaPlayer(null);
+        }
+        showLivePlayerMode();
 
-        String filePath = file.getAbsolutePath();
+        playWithMediaPlayer(file, file, false);
+    }
 
+    private void playWithMediaPlayer(File originalFile, File mediaFile, boolean isRemuxedPreview) {
         try {
-            Media media = new Media(file.toURI().toString());
+            Media media = new Media(mediaFile.toURI().toString());
             mediaPlayer = new MediaPlayer(media);
+            showLivePlayerMode();
             mediaView.setMediaPlayer(mediaPlayer);
         } catch (Exception e) {
-            logger.error("Failed to load video: {}", file.getName(), e);
-            infoLabel.setText("Error: Could not load " + file.getName());
+            if (!isRemuxedPreview) {
+                logger.info("JavaFX preview not supported for {}, starting hybrid preview: {}", originalFile.getName(), e.getMessage());
+                loadHybridPreview(originalFile);
+            } else {
+                logger.warn("Remuxed preview failed to load for {}, falling back to frame preview", originalFile.getName(), e);
+                activateFramePreview(originalFile, getCurrentVideoDuration(), "remux-fallback");
+            }
             return;
         }
 
         // SET VOLUME TO MAXIMUM
         mediaPlayer.setVolume(1.0);
 
+        mediaPlayer.setOnError(() -> {
+            logger.info("JavaFX MediaPlayer error for {} (remuxed={})", originalFile.getName(), isRemuxedPreview);
+            if (mediaPlayer != null) {
+                mediaPlayer.dispose();
+                mediaPlayer = null;
+            }
+            if (mediaView != null) {
+                mediaView.setMediaPlayer(null);
+            }
+            if (!isRemuxedPreview) {
+                loadHybridPreview(originalFile);
+            } else {
+                activateFramePreview(originalFile, getCurrentVideoDuration(), "remux-fallback");
+            }
+        });
+
+        String readyMsg = isRemuxedPreview
+                ? "Ready (Live Preview via fast remux — ." + VideoFormats.getExtension(originalFile.getName()) + ")"
+                : "Ready";
+
         mediaPlayer.setOnReady(() -> {
             double duration = mediaPlayer.getMedia().getDuration().toSeconds();
-
-            // setDuration()'yi da flag kapsamına al:
-            // setDuration() içeride setEndMarker(duration) çağırabilir,
-            // bu da saveCurrentTrimToMemory()'yi tetikler ve hafizayi bozar.
-            isRestoringMarkers = true;
-            try {
-                timelineControl.setDuration(duration);
-
-                if (detectionResults.containsKey(file)) {
-                    VolumeAnalyzer.IntroOutroResult result = detectionResults.get(file);
-                    timelineControl.setStartMarker(result.recommendedTrimStart);
-                    timelineControl.setEndMarker(result.recommendedTrimEnd);
-                    startTimeLabel.setText("START: " + formatTime(result.recommendedTrimStart));
-                    endTimeLabel.setText("END: " + formatTime(result.recommendedTrimEnd));
-                } else {
-                    timelineControl.setStartMarker(0);
-                    timelineControl.setEndMarker(duration);
-                    startTimeLabel.setText("START: 00:00");
-                    endTimeLabel.setText("END: " + formatTime(duration));
-                }
-            } finally {
-                isRestoringMarkers = false;
-            }
-
-            currentTimeLabel.setText("00:00 / " + formatTime(duration));
-
-            // Load waveform - use cache if available
-            if (waveformCache.containsKey(filePath)) {
-                timelineControl.setWaveformData(waveformCache.get(filePath));
-                infoLabel.setText("Ready");
-            } else {
-                infoLabel.setText("Loading waveform...");
-                timelineControl.loadWaveform(filePath)
-                        .thenAccept(waveformData -> Platform.runLater(() -> {
-                            if (waveformData != null) {
-                                waveformCache.put(filePath, waveformData);
-                            }
-                            infoLabel.setText("Ready");
-                        }));
-            }
+            initializeTimelineAndWaveform(originalFile, duration, readyMsg);
 
             // Sync playback position
             mediaPlayer.currentTimeProperty().addListener((obs, oldTime, newTime) -> {
@@ -876,6 +923,148 @@ public class MainController {
 
         // Don't auto-play - let user click play button
         mediaPlayer.pause();
+    }
+
+    /**
+     * Hybrid preview for formats JavaFX MediaPlayer cannot open natively (MKV, AVI, WEBM, TS, WMV, etc.):
+     * - H.264 stream: fast-remuxes to cached temp MP4 for full live playback.
+     * - Other codecs (HEVC, VP9, AV1, etc.): instant in-memory FFmpeg frame preview on seek/marker drag.
+     */
+    private void loadHybridPreview(File file) {
+        infoLabel.setText("Probing video format...");
+        Task<VideoPreviewHelper.ProbeInfo> probeTask = new Task<>() {
+            @Override
+            protected VideoPreviewHelper.ProbeInfo call() {
+                return VideoPreviewHelper.probe(file);
+            }
+        };
+
+        probeTask.setOnSucceeded(e -> {
+            if (!isStillSelected(file)) return;
+
+            VideoPreviewHelper.ProbeInfo probe = probeTask.getValue();
+            if (probe == null || probe.durationSeconds() <= 0) {
+                infoLabel.setText("Error: Could not read video metadata for " + file.getName());
+                return;
+            }
+
+            if (probe.isH264()) {
+                // Path 1: Fast remux H.264 -> cached temp MP4 for full live playback
+                infoLabel.setText("Preparing live preview (fast remux)...");
+                Task<File> remuxTask = new Task<>() {
+                    @Override
+                    protected File call() {
+                        return VideoPreviewHelper.remuxToPreviewMp4(file);
+                    }
+                };
+                remuxTask.setOnSucceeded(ev -> {
+                    if (!isStillSelected(file)) return;
+                    File previewMp4 = remuxTask.getValue();
+                    if (previewMp4 != null && previewMp4.exists()) {
+                        playWithMediaPlayer(file, previewMp4, true);
+                    } else {
+                        activateFramePreview(file, probe.durationSeconds(), probe.videoCodec());
+                    }
+                });
+                remuxTask.setOnFailed(ev -> {
+                    if (!isStillSelected(file)) return;
+                    activateFramePreview(file, probe.durationSeconds(), probe.videoCodec());
+                });
+                Thread t = new Thread(remuxTask, "preview-remux-worker");
+                t.setDaemon(true);
+                t.start();
+            } else {
+                // Path 3: Non-H.264 (HEVC, VP9, AV1, etc.) -> instant FFmpeg frame preview
+                activateFramePreview(file, probe.durationSeconds(), probe.videoCodec());
+            }
+        });
+
+        probeTask.setOnFailed(e -> {
+            logger.error("Failed to probe video: {}", file.getName(), probeTask.getException());
+            infoLabel.setText("Error: Could not load " + file.getName());
+        });
+
+        Thread t = new Thread(probeTask, "ffprobe-hybrid-loader");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void activateFramePreview(File file, double duration, String codec) {
+        showFramePreviewMode(file);
+        String codecLabel = (codec != null && !codec.isBlank()) ? codec.toUpperCase() : VideoFormats.getExtension(file.getName()).toUpperCase();
+        String msg = "Ready (Frame Preview: " + codecLabel + " — drag timeline/markers to inspect)";
+        initializeTimelineAndWaveform(file, duration, msg);
+        requestFramePreview(file, timelineControl.getStartMarker());
+    }
+
+    private void requestFramePreview(File file, double timeSeconds) {
+        if (file == null || framePreviewView == null) return;
+        long seq = frameRequestSeq.incrementAndGet();
+        frameExecutor.submit(() -> {
+            // Skip stale queued requests while user is dragging rapidly
+            if (seq != frameRequestSeq.get() || !file.equals(framePreviewFile)) {
+                return;
+            }
+            byte[] jpeg = VideoPreviewHelper.extractFrameJpeg(file, timeSeconds);
+            if (jpeg == null || seq != frameRequestSeq.get() || !file.equals(framePreviewFile)) {
+                return;
+            }
+            Image img = new Image(new java.io.ByteArrayInputStream(jpeg));
+            Platform.runLater(() -> {
+                if (file.equals(framePreviewFile) && framePreviewView != null) {
+                    framePreviewView.setImage(img);
+                }
+            });
+        });
+    }
+
+    private boolean isStillSelected(File file) {
+        VideoItem current = fileListView.getSelectionModel().getSelectedItem();
+        return current != null && file.equals(current.getFile());
+    }
+
+    private void initializeTimelineAndWaveform(File file, double duration, String readyMessage) {
+        String filePath = file.getAbsolutePath();
+
+        // setDuration()'yi da flag kapsamına al:
+        // setDuration() içeride setEndMarker(duration) çağırabilir,
+        // bu da saveCurrentTrimToMemory()'yi tetikler ve hafizayi bozar.
+        isRestoringMarkers = true;
+        try {
+            timelineControl.setDuration(duration);
+
+            if (detectionResults.containsKey(file)) {
+                VolumeAnalyzer.IntroOutroResult result = detectionResults.get(file);
+                timelineControl.setStartMarker(result.recommendedTrimStart);
+                timelineControl.setEndMarker(result.recommendedTrimEnd);
+                startTimeLabel.setText("START: " + formatTime(result.recommendedTrimStart));
+                endTimeLabel.setText("END: " + formatTime(result.recommendedTrimEnd));
+            } else {
+                timelineControl.setStartMarker(0);
+                timelineControl.setEndMarker(duration);
+                startTimeLabel.setText("START: 00:00");
+                endTimeLabel.setText("END: " + formatTime(duration));
+            }
+        } finally {
+            isRestoringMarkers = false;
+        }
+
+        currentTimeLabel.setText("00:00 / " + formatTime(duration));
+
+        // Load waveform - use cache if available
+        if (waveformCache.containsKey(filePath)) {
+            timelineControl.setWaveformData(waveformCache.get(filePath));
+            infoLabel.setText(readyMessage);
+        } else {
+            infoLabel.setText("Loading waveform...");
+            timelineControl.loadWaveform(filePath)
+                    .thenAccept(waveformData -> Platform.runLater(() -> {
+                        if (waveformData != null) {
+                            waveformCache.put(filePath, waveformData);
+                        }
+                        infoLabel.setText(readyMessage);
+                    }));
+        }
     }
 
     private String formatTime(double seconds) {
@@ -902,25 +1091,20 @@ public class MainController {
 
     @FXML
     private void handleForward() {
-        if (mediaPlayer != null) {
-            double current = mediaPlayer.getCurrentTime().toSeconds();
-            double total = mediaPlayer.getTotalDuration().toSeconds();
-            mediaPlayer.seek(Duration.seconds(Math.min(current + 10, total)));
-        }
+        seekRelative(10);
     }
 
     @FXML
     private void handleRewind() {
-        if (mediaPlayer != null) {
-            double current = mediaPlayer.getCurrentTime().toSeconds();
-            mediaPlayer.seek(Duration.seconds(Math.max(current - 10, 0)));
-        }
+        seekRelative(-10);
     }
 
     @FXML
     private void handleSetStart() {
-        if (mediaPlayer != null) {
-            double time = mediaPlayer.getCurrentTime().toSeconds();
+        double time = (mediaPlayer != null)
+                ? mediaPlayer.getCurrentTime().toSeconds()
+                : (framePreviewFile != null ? timelineControl.getCurrentTime() : -1);
+        if (time >= 0) {
             timelineControl.setStartMarker(time);
             startTimeLabel.setText("START: " + formatTime(time));
             infoLabel.setText("Start: " + formatTime(time));
@@ -929,8 +1113,10 @@ public class MainController {
 
     @FXML
     private void handleSetEnd() {
-        if (mediaPlayer != null) {
-            double time = mediaPlayer.getCurrentTime().toSeconds();
+        double time = (mediaPlayer != null)
+                ? mediaPlayer.getCurrentTime().toSeconds()
+                : (framePreviewFile != null ? timelineControl.getCurrentTime() : -1);
+        if (time >= 0) {
             timelineControl.setEndMarker(time);
             endTimeLabel.setText("END: " + formatTime(time));
             infoLabel.setText("End: " + formatTime(time));
@@ -1212,15 +1398,24 @@ public class MainController {
     }
 
     private void seekRelative(double seconds) {
-        if (mediaPlayer == null) return;
+        if (mediaPlayer != null) {
+            double currentSec = mediaPlayer.getCurrentTime().toSeconds();
+            double targetSec = Math.max(0, Math.min(currentSec + seconds, mediaPlayer.getTotalDuration().toSeconds()));
 
-        double currentSec = mediaPlayer.getCurrentTime().toSeconds();
-        double targetSec = Math.max(0, Math.min(currentSec + seconds, mediaPlayer.getTotalDuration().toSeconds()));
+            mediaPlayer.seek(Duration.seconds(targetSec));
+            timelineControl.setCurrentTime(targetSec);
 
-        mediaPlayer.seek(Duration.seconds(targetSec));
-        timelineControl.setCurrentTime(targetSec);
+            logger.debug("Seek: {}s → {}s", String.format("%.1f", currentSec), String.format("%.1f", targetSec));
+        } else if (framePreviewFile != null) {
+            double duration = timelineControl.getDuration();
+            if (duration <= 0) return;
+            double currentSec = timelineControl.getCurrentTime();
+            double targetSec = Math.max(0, Math.min(currentSec + seconds, duration));
 
-        logger.debug("Seek: {}s → {}s", String.format("%.1f", currentSec), String.format("%.1f", targetSec));
+            timelineControl.setCurrentTime(targetSec);
+            currentTimeLabel.setText(formatTime(targetSec) + " / " + formatTime(duration));
+            requestFramePreview(framePreviewFile, targetSec);
+        }
     }
 
     private void removeSelectedFile() {
@@ -1354,8 +1549,8 @@ public class MainController {
         // Fallback: If empty, use the current manual trim on the active video
         if (exportData.isEmpty()) {
             VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
-            if (selectedVi != null && mediaPlayer != null) {
-                double duration = mediaPlayer.getTotalDuration().toSeconds();
+            double duration = getCurrentVideoDuration();
+            if (selectedVi != null && duration > 0) {
                 double start = timelineControl.getStartMarker();
                 double end = timelineControl.getEndMarker();
                 if (end == 0) end = duration;

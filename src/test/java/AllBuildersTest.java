@@ -43,4 +43,33 @@ class AllBuildersTest {
             );
         }
     }
+
+    @Nested
+    @DisplayName("MKV ve Generic Komut Yapısı Testleri")
+    class MKVAndGenericCommandTests {
+        @Test
+        @DisplayName("MKV tüm streamleri (-map 0) ve stream copy korumalı")
+        void shouldPreserveAllStreamsForMkv() {
+            List<String> cmd = new MKVCommandBuilder()
+                    .buildCommand("test.mkv", "out.mkv", START_TIME, DURATION);
+
+            assertAll(
+                    () -> assertTrue(cmd.contains("-map") && cmd.contains("0")),
+                    () -> assertTrue(cmd.contains("-c") && cmd.contains("copy")),
+                    () -> assertTrue(cmd.indexOf("-ss") < cmd.indexOf("-i"))
+            );
+        }
+
+        @Test
+        @DisplayName("Generic builder hızlı stream copy kullanmalı")
+        void shouldUseFastStreamCopyForGeneric() {
+            List<String> cmd = new GenericCommandBuilder()
+                    .buildCommand("test.webm", "out.webm", START_TIME, DURATION);
+
+            assertAll(
+                    () -> assertTrue(cmd.contains("-c") && cmd.contains("copy")),
+                    () -> assertTrue(cmd.indexOf("-ss") < cmd.indexOf("-i"))
+            );
+        }
+    }
 }
