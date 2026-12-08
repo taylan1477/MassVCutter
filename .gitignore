@@ -39,6 +39,8 @@ build/
 
 ### Gemini AI ###
 .gemini/
+.agent/
 graphify-out/
 docs/Gereksiz/
-hs_err_pid*.log
+Implementation Errors.md
+hs_err_pid*.log
