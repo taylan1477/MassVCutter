@@ -79,3 +79,33 @@ Branch: `feat/trimdb-roadmap-v2`
 ### Test Verification (Wave 2)
 - Root (`./mvnw.cmd clean test`): `Tests run: 34, Failures: 0, Errors: 0, Skipped: 0`
 - Backend (`cd trimdb-server && ./mvnw.cmd clean test`): `Tests run: 19, Failures: 0, Errors: 0, Skipped: 0` (Flyway at `v3`, Hibernate `validate` passed)
+
+
+---
+
+## Wave 3: Core Engine — Scene, Subtitle, Image Matching & Anime Metadata (Items 6, 7, 8, 9) — COMPLETED
+### Summary
+- **Item 6 (Scene Detection):** Implemented `SceneDetector` & `SceneDetectStrategy` with FFmpeg scene-change / blackframe filter analysis (`SceneDetectorTest`: `8` tests).
+- **Item 7 (Subtitle Detection):** Implemented `SubtitleDetector` & `SubtitleDetectStrategy` supporting `.srt`/`.ass`/embedded streams (`SubtitleDetectorTest`: `6` tests).
+- **Item 8 (Reference Image Matching & Template Learning):** Implemented 64-bit dHash perceptual frame comparison in `ImageHashMatcher` and multi-episode intro/outro clustering in `TemplateLearner` (`ImageHashMatcherTest`: `5` tests).
+- **Item 9 (MAL / AniList Metadata Integration):** Added `SeriesMetadata` & `AnimeMetadataClient` (AniList GraphQL + MAL v2 fallback) and wired **Auto-Fill Metadata** into `ExportDialogController` / `export_dialog.fxml` (`AnimeMetadataClientTest`: `6` tests).
+- Updated `TrimMethod` (`MANUAL`, `AUDIO_ANALYZER`, `SCENE_DETECTOR`, `SUBTITLE_DETECTOR`, `IMAGE_MATCH`).
+
+---
+
+## Wave 4: Desktop UX Polish & Final Integration (Items 5 & 10) — COMPLETED
+### Summary
+- **Item 5 (TrimDB Browser UX):** Updated `TrimDbBrowserController` & `trimdb_browser.fxml` to auto-load popular recipes on open, display server health (`serverStatusLabel`), provide a Details modal for episode timings & comments (`#handleDetails`), and replace `"Search failed: null"` with friendly connection error messages (`formatFriendlyError`).
+- **Item 10 (Desktop UX Features):**
+  - Undo/Redo for timeline markers (`MarkerUndoManager`, `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z`, Edit menu actions).
+  - Mouse-scroll timeline zoom (`1.0x–10.0x`) and async thumbnail strip rendering (`ThumbnailGenerator`, `TimelineControl`, `PlaybackPreviewController`).
+  - Modal FFmpeg stream-copy output clip preview (`VideoPreview`, `#handlePreviewOutput`).
+  - Live file list status filtering (`All` / `Pending` / `Success` / `Error` in `FileListCoordinator` & `menu.fxml`).
+  - Internationalization (`I18n`, `messages_en.properties`, `messages_tr.properties`) and language/URL persistence (`AppSettings`, `SettingsController`, `settings.fxml`).
+  - Batch completion desktop tray notification (`TrayNotifier`, wired in `BatchExecutionCoordinator`).
+  - Wired Wave 3 auto-detect strategies (`AUDIO_ANALYZER`, `SCENE_DETECTOR`, `SUBTITLE_DETECTOR`) into `BatchExecutionCoordinator` & `MainController`.
+  - Refreshed Graphify AST graph (`1594` nodes, `3936` edges, `77` communities).
+
+### Final Test Verification (Wave 3 + Wave 4)
+- Root (`./mvnw.cmd clean test`): `Tests run: 64, Failures: 0, Errors: 0, Skipped: 0` (BUILD SUCCESS)
+- Backend (`cd trimdb-server && ./mvnw.cmd clean test`): `Tests run: 19, Failures: 0, Errors: 0, Skipped: 0` (BUILD SUCCESS)

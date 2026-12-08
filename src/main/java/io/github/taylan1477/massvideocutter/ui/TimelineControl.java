@@ -8,7 +8,9 @@ import javafx.beans.property.SimpleDoubleProperty;
 import javafx.scene.Cursor;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.image.Image;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.scene.paint.CycleMethod;
@@ -41,6 +43,11 @@ public class TimelineControl extends Pane {
     // Waveform data - covers entire video duration
     private double[] amplitudes;
     private double waveformDuration = 0; // Duration that waveform data covers
+
+    // Zoom & Thumbnail strip state
+    private double zoomFactor = 1.0;
+    private double viewStart = 0.0;
+    private List<Image> thumbnails = new ArrayList<>();
 
     // Constants
     private static final double PADDING = 15;
@@ -90,6 +97,7 @@ public class TimelineControl extends Pane {
         setOnMouseDragged(this::handleMouseDragged);
         setOnMouseReleased(this::handleMouseReleased);
         setOnMouseMoved(this::handleMouseMoved);
+        setOnScroll(this::handleScrollZoom);
 
         setPrefHeight(60);
         setMinHeight(60);
@@ -238,14 +246,30 @@ public class TimelineControl extends Pane {
         gc.setFill(TRACK_BG);
         gc.fillRoundRect(PADDING - 5, 0, trackWidth + 10, waveformHeight, 8, 8);
 
-        // Draw range highlight (between start and end markers)
-        double startX = timeToX(startMarker.get());
-        double endX = timeToX(endMarker.get());
-        gc.setFill(RANGE_COLOR);
-        gc.fillRect(startX, 0, endX - startX, waveformHeight);
+        // Draw optional thumbnail strip faintly behind waveform
+        if (thumbnails != null && !thumbnails.isEmpty()) {
+            double thumbW = trackWidth / thumbnails.size();
+            gc.save();
+            gc.setGlobalAlpha(0.32);
+            for (int i = 0; i < thumbnails.size(); i++) {
+                Image img = thumbnails.get(i);
+                if (img != null) {
+                    gc.drawImage(img, PADDING + i * thumbW, 2, thumbW, waveformHeight - 4);
+                }
+            }
+            gc.restore();
+        }
 
-        // Draw waveform - synchronized with timeline
-        if (amplitudes != null && amplitudes.length > 0) {
+        // Draw range highlight (between start and end markers)
+        double startX = clampTrackX(timeToX(startMarker.get()), trackWidth);
+        double endX = clampTrackX(timeToX(endMarker.get()), trackWidth);
+        gc.setFill(RANGE_COLOR);
+        if (endX > startX) {
+            gc.fillRect(startX, 0, endX - startX, waveformHeight);
+        }
+
+        // Draw waveform - synchronized with visible zoom window
+        if (amplitudes != null && amplitudes.length > 0 && duration.get() > 0) {
             LinearGradient gradient = new LinearGradient(
                     0, 0, 1, 0, true, CycleMethod.NO_CYCLE,
                     new Stop(0, WAVEFORM_COLOR_1),
@@ -253,37 +277,44 @@ public class TimelineControl extends Pane {
             );
             gc.setFill(gradient);
 
-            double barWidth = trackWidth / amplitudes.length;
+            double dur = duration.get();
+            double visStart = getViewStart();
+            double visEnd = getViewEnd();
+            int startIdx = Math.max(0, (int) Math.floor((visStart / dur) * amplitudes.length));
+            int endIdx = Math.min(amplitudes.length, (int) Math.ceil((visEnd / dur) * amplitudes.length));
+            int visibleBars = Math.max(1, endIdx - startIdx);
+
+            double barWidth = trackWidth / visibleBars;
             double centerY = waveformHeight / 2;
             double maxBarHeight = waveformHeight - 6;
 
-            for (int i = 0; i < amplitudes.length; i++) {
+            for (int i = startIdx; i < endIdx; i++) {
                 double amplitude = amplitudes[i];
-                
-                // Minimum visible height + scaled height
                 double barHeight = 2 + (amplitude * (maxBarHeight - 2));
-                double x = PADDING + i * barWidth;
+                double x = PADDING + (i - startIdx) * barWidth;
                 double y = centerY - barHeight / 2;
-
-                // Draw bar with slight gap between bars
                 double actualWidth = Math.max(1, barWidth - 1);
                 gc.fillRoundRect(x, y, actualWidth, barHeight, 1, 1);
             }
         }
 
         // Draw START marker
-        drawMarker(gc, startX, waveformHeight, START_MARKER_COLOR, "S");
+        if (isTimeVisible(startMarker.get())) {
+            drawMarker(gc, startX, waveformHeight, START_MARKER_COLOR, "S");
+        }
 
         // Draw END marker
-        drawMarker(gc, endX, waveformHeight, END_MARKER_COLOR, "E");
+        if (isTimeVisible(endMarker.get())) {
+            drawMarker(gc, endX, waveformHeight, END_MARKER_COLOR, "E");
+        }
 
         // Draw playhead
-        double playheadX = timeToX(currentTime.get());
-        gc.setFill(PLAYHEAD_COLOR);
-        gc.fillRect(playheadX - 1, 0, 2, waveformHeight);
-
-        // Playhead circle at bottom
-        gc.fillOval(playheadX - 4, waveformHeight - 4, 8, 8);
+        if (isTimeVisible(currentTime.get())) {
+            double playheadX = timeToX(currentTime.get());
+            gc.setFill(PLAYHEAD_COLOR);
+            gc.fillRect(playheadX - 1, 0, 2, waveformHeight);
+            gc.fillOval(playheadX - 4, waveformHeight - 4, 8, 8);
+        }
     }
 
     private void drawMarker(GraphicsContext gc, double x, double h, Color color, String label) {
@@ -310,15 +341,89 @@ public class TimelineControl extends Pane {
 
     private double timeToX(double time) {
         double trackWidth = getWidth() - (PADDING * 2);
-        double dur = duration.get();
-        if (dur <= 0) return PADDING;
-        return PADDING + (time / dur) * trackWidth;
+        double span = getVisibleSpan();
+        if (span <= 0) return PADDING;
+        return PADDING + ((time - getViewStart()) / span) * trackWidth;
     }
 
     private double xToTime(double x) {
         double trackWidth = getWidth() - (PADDING * 2);
-        double time = ((x - PADDING) / trackWidth) * duration.get();
+        if (trackWidth <= 0) return 0;
+        double time = getViewStart() + ((x - PADDING) / trackWidth) * getVisibleSpan();
         return Math.max(0, Math.min(duration.get(), time));
+    }
+
+    private double getVisibleSpan() {
+        double dur = duration.get();
+        if (dur <= 0) return 0;
+        return dur / Math.max(1.0, zoomFactor);
+    }
+
+    private double getViewStart() {
+        double dur = duration.get();
+        double span = getVisibleSpan();
+        return Math.max(0.0, Math.min(viewStart, Math.max(0.0, dur - span)));
+    }
+
+    private double getViewEnd() {
+        return getViewStart() + getVisibleSpan();
+    }
+
+    private boolean isTimeVisible(double t) {
+        return t >= getViewStart() - 0.001 && t <= getViewEnd() + 0.001;
+    }
+
+    private double clampTrackX(double x, double trackWidth) {
+        return Math.max(PADDING, Math.min(PADDING + trackWidth, x));
+    }
+
+    private void handleScrollZoom(ScrollEvent e) {
+        if (duration.get() <= 0) return;
+        double anchorTime = xToTime(e.getX());
+        if (e.getDeltaY() > 0) {
+            zoomAround(zoomFactor * 1.25, anchorTime);
+        } else if (e.getDeltaY() < 0) {
+            zoomAround(zoomFactor / 1.25, anchorTime);
+        }
+        e.consume();
+    }
+
+    public void zoomIn() {
+        zoomAround(zoomFactor * 1.5, currentTime.get());
+    }
+
+    public void zoomOut() {
+        zoomAround(zoomFactor / 1.5, currentTime.get());
+    }
+
+    public void resetZoom() {
+        zoomFactor = 1.0;
+        viewStart = 0.0;
+        draw();
+    }
+
+    public double getZoomFactor() {
+        return zoomFactor;
+    }
+
+    private void zoomAround(double newZoom, double anchorTime) {
+        double clampedZoom = Math.max(1.0, Math.min(10.0, newZoom));
+        double dur = duration.get();
+        if (dur <= 0) {
+            this.zoomFactor = clampedZoom;
+            return;
+        }
+        double oldSpan = getVisibleSpan();
+        double ratio = oldSpan > 0 ? (anchorTime - getViewStart()) / oldSpan : 0.5;
+        this.zoomFactor = clampedZoom;
+        double newSpan = getVisibleSpan();
+        this.viewStart = Math.max(0.0, Math.min(anchorTime - ratio * newSpan, Math.max(0.0, dur - newSpan)));
+        draw();
+    }
+
+    public void setThumbnails(List<Image> thumbnails) {
+        this.thumbnails = thumbnails != null ? new ArrayList<>(thumbnails) : new ArrayList<>();
+        draw();
     }
 
     private void handleMousePressed(MouseEvent e) {

@@ -36,6 +36,7 @@ public class AppSettings {
     private String authToken = "";
     private String userDisplayName = "";
     private String userEmail = "";
+    private String language = "en";
 
     private AppSettings() {}
 
@@ -96,7 +97,8 @@ public class AppSettings {
                     trimDbBaseUrl,
                     authToken,
                     userDisplayName,
-                    userEmail
+                    userEmail,
+                    language
             );
             MAPPER.writeValue(configFile.toFile(), data);
             logger.info("Settings saved to: {}", configFile);
@@ -124,6 +126,7 @@ public class AppSettings {
                 setAuthToken(data.authToken);
                 setUserDisplayName(data.userDisplayName);
                 setUserEmail(data.userEmail);
+                setLanguage(data.language);
             }
             logger.info("Settings loaded from: {}", configFile);
         } catch (IOException e) {
@@ -166,6 +169,12 @@ public class AppSettings {
     public String getUserEmail() { return userEmail; }
     public void setUserEmail(String userEmail) { this.userEmail = userEmail != null ? userEmail : ""; }
 
+    public String getLanguage() { return (language == null || language.isBlank()) ? "en" : language; }
+    public void setLanguage(String language) {
+        this.language = (language != null && language.equalsIgnoreCase("tr")) ? "tr" : "en";
+        I18n.setLanguage(this.language);
+    }
+
     @JsonIgnoreProperties(ignoreUnknown = true)
     private static class SettingsData {
         public String outputDirectory = "";
@@ -175,11 +184,12 @@ public class AppSettings {
         public String authToken = "";
         public String userDisplayName = "";
         public String userEmail = "";
+        public String language = "en";
 
         public SettingsData() {}
 
         SettingsData(String outputDirectory, String ffmpegPath, String lastOpenedDirectory,
-                     String trimDbBaseUrl, String authToken, String userDisplayName, String userEmail) {
+                     String trimDbBaseUrl, String authToken, String userDisplayName, String userEmail, String language) {
             this.outputDirectory = outputDirectory;
             this.ffmpegPath = ffmpegPath;
             this.lastOpenedDirectory = lastOpenedDirectory;
@@ -187,6 +197,7 @@ public class AppSettings {
             this.authToken = authToken;
             this.userDisplayName = userDisplayName;
             this.userEmail = userEmail;
+            this.language = language;
         }
     }
 }

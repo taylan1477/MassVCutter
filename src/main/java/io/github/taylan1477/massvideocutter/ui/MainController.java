@@ -1,10 +1,12 @@
 package io.github.taylan1477.massvideocutter.ui;
 
 import io.github.taylan1477.massvideocutter.core.*;
+import io.github.taylan1477.massvideocutter.core.trimdb.MarkerUndoManager;
 import io.github.taylan1477.massvideocutter.core.trimdb.TrimDbApiClient;
 import io.github.taylan1477.massvideocutter.core.trimdb.TrimStateStore;
 import io.github.taylan1477.massvideocutter.model.VideoItem;
 import io.github.taylan1477.massvideocutter.util.AppSettings;
+import io.github.taylan1477.massvideocutter.util.I18n;
 import javafx.fxml.FXML;
 import javafx.scene.control.*;
 import javafx.scene.image.Image;
@@ -15,6 +17,7 @@ import javafx.stage.FileChooser;
 
 import java.io.File;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Slim FXML mediator coordinating specialized UI controllers and core trimming facades.
@@ -22,9 +25,13 @@ import java.util.Map;
 public class MainController {
 
     @FXML private Label infoLabel;
+    @FXML private ComboBox<String> statusFilterCombo;
     @FXML private ListView<VideoItem> fileListView;
     @FXML private ListView<String> inspector;
     @FXML private MenuBar menuBar;
+    @FXML private MenuItem undoMenuItem;
+    @FXML private MenuItem redoMenuItem;
+    @FXML private MenuItem previewOutputMenuItem;
     @FXML private MenuItem loginMenuItem;
     @FXML private ProgressBar progressBar;
     @FXML private MediaView mediaView;
@@ -39,9 +46,12 @@ public class MainController {
     @FXML private ToggleButton btnManual;
     @FXML private ToggleButton btnAudio;
     @FXML private ToggleButton btnScene;
+    @FXML private ToggleButton btnSubtitle;
     @FXML private ToggleGroup methodGroup;
 
     private final TrimStateStore trimStateStore = new TrimStateStore();
+    private final MarkerUndoManager markerUndoManager = new MarkerUndoManager();
+    private final VideoPreview videoPreview = new VideoPreview();
     private final DialogHelper dialogHelper = new DialogHelper();
     private final KeyboardShortcutManager shortcutManager = new KeyboardShortcutManager();
 
@@ -49,6 +59,9 @@ public class MainController {
     private Map<TrimMethod, TrimStrategy> strategies;
     private TrimMethod currentMethod = TrimMethod.MANUAL;
     private boolean isRestoringMarkers = false;
+    private File lastTrackedMarkerFile;
+    private double lastTrackedStart;
+    private double lastTrackedEnd;
 
     private PlaybackPreviewController previewController;
     private FileListCoordinator fileListCoordinator;
@@ -57,12 +70,16 @@ public class MainController {
 
     @FXML
     public void initialize() {
+        I18n.setLanguage(AppSettings.getInstance().getLanguage());
+
         TrimFacade trimFacade = new TrimFacade();
         BatchProcessFacade batchFacade = new BatchProcessFacade(trimFacade, new TaskManager());
 
         strategies = Map.of(
                 TrimMethod.MANUAL, new ManualTrimStrategy(trimFacade),
-                TrimMethod.AUDIO_ANALYZER, new AudioAnalyzerStrategy(trimFacade, true)
+                TrimMethod.AUDIO_ANALYZER, new AudioAnalyzerStrategy(trimFacade, true),
+                TrimMethod.SCENE_DETECTOR, new SceneDetectStrategy(trimFacade),
+                TrimMethod.SUBTITLE_DETECTOR, new SubtitleDetectStrategy(trimFacade)
         );
 
         timelineControl = new TimelineControl();
@@ -96,6 +113,7 @@ public class MainController {
 
         fileListCoordinator = new FileListCoordinator(
                 fileListView,
+                statusFilterCombo,
                 inspector,
                 infoLabel,
                 startTimeLabel,
@@ -136,15 +154,31 @@ public class MainController {
                 this::handleSetStart,
                 this::handleSetEnd,
                 previewController::seekRelative,
-                fileListCoordinator::removeSelectedFile
+                fileListCoordinator::removeSelectedFile,
+                this::handleUndo,
+                this::handleRedo
         ));
     }
 
     private void setupTimelineCallbacks() {
+        fileListView.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> {
+            if (newVal != null) {
+                lastTrackedMarkerFile = newVal.getFile();
+                lastTrackedStart = timelineControl.getStartMarker();
+                lastTrackedEnd = timelineControl.getEndMarker();
+            } else {
+                lastTrackedMarkerFile = null;
+            }
+        });
+
         timelineControl.setOnStartMarkerChanged(() -> {
             double time = timelineControl.getStartMarker();
             startTimeLabel.setText("START: " + PlaybackPreviewController.formatTime(time));
-            if (!isRestoringMarkers) {
+            VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
+            if (isRestoringMarkers) {
+                syncTrackedMarkers(selectedVi);
+            } else {
+                recordPreviousMarkersForUndo(selectedVi);
                 fileListCoordinator.saveCurrentTrimToMemory();
                 previewController.requestFramePreviewIfActive(time);
             }
@@ -153,13 +187,38 @@ public class MainController {
         timelineControl.setOnEndMarkerChanged(() -> {
             double time = timelineControl.getEndMarker();
             endTimeLabel.setText("END: " + PlaybackPreviewController.formatTime(time));
-            if (!isRestoringMarkers) {
+            VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
+            if (isRestoringMarkers) {
+                syncTrackedMarkers(selectedVi);
+            } else {
+                recordPreviousMarkersForUndo(selectedVi);
                 fileListCoordinator.saveCurrentTrimToMemory();
                 previewController.requestFramePreviewIfActive(time);
             }
         });
 
         timelineControl.setOnSeek(() -> previewController.seekFromTimeline(timelineControl.getCurrentTime()));
+    }
+
+    private void syncTrackedMarkers(VideoItem selectedVi) {
+        if (selectedVi != null) {
+            lastTrackedMarkerFile = selectedVi.getFile();
+            lastTrackedStart = timelineControl.getStartMarker();
+            lastTrackedEnd = timelineControl.getEndMarker();
+        }
+    }
+
+    private void recordPreviousMarkersForUndo(VideoItem selectedVi) {
+        if (selectedVi == null) {
+            return;
+        }
+        File file = selectedVi.getFile();
+        if (file.equals(lastTrackedMarkerFile)) {
+            markerUndoManager.record(file, lastTrackedStart, lastTrackedEnd);
+        }
+        lastTrackedMarkerFile = file;
+        lastTrackedStart = timelineControl.getStartMarker();
+        lastTrackedEnd = timelineControl.getEndMarker();
     }
 
     private void setupMethodSelector() {
@@ -181,10 +240,13 @@ public class MainController {
             currentMethod = TrimMethod.MANUAL;
         } else if (btnAudio.isSelected()) {
             currentMethod = TrimMethod.AUDIO_ANALYZER;
-            batchCoordinator.runAutoDetect(previewController::applyDetectionResult);
+            batchCoordinator.runAutoDetect(TrimMethod.AUDIO_ANALYZER, previewController::applyDetectionResult);
         } else if (btnScene.isSelected()) {
             currentMethod = TrimMethod.SCENE_DETECTOR;
-            infoLabel.setText("Scene Detection is coming in v1.1 \u2014 use Manual or Audio mode for now");
+            batchCoordinator.runAutoDetect(TrimMethod.SCENE_DETECTOR, previewController::applyDetectionResult);
+        } else if (btnSubtitle != null && btnSubtitle.isSelected()) {
+            currentMethod = TrimMethod.SUBTITLE_DETECTOR;
+            batchCoordinator.runAutoDetect(TrimMethod.SUBTITLE_DETECTOR, previewController::applyDetectionResult);
         }
         updateUIForMethod(currentMethod);
     }
@@ -214,8 +276,19 @@ public class MainController {
     private void handleSetStart() {
         double time = previewController.getCurrentPlaybackTime();
         if (time >= 0) {
-            timelineControl.setStartMarker(time);
-            startTimeLabel.setText("START: " + PlaybackPreviewController.formatTime(time));
+            VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
+            if (selectedVi != null) {
+                markerUndoManager.record(selectedVi.getFile(), timelineControl.getStartMarker(), timelineControl.getEndMarker());
+            }
+            isRestoringMarkers = true;
+            try {
+                timelineControl.setStartMarker(time);
+                startTimeLabel.setText("START: " + PlaybackPreviewController.formatTime(time));
+                syncTrackedMarkers(selectedVi);
+            } finally {
+                isRestoringMarkers = false;
+            }
+            fileListCoordinator.saveCurrentTrimToMemory();
             infoLabel.setText("Start: " + PlaybackPreviewController.formatTime(time));
         }
     }
@@ -224,10 +297,79 @@ public class MainController {
     private void handleSetEnd() {
         double time = previewController.getCurrentPlaybackTime();
         if (time >= 0) {
-            timelineControl.setEndMarker(time);
-            endTimeLabel.setText("END: " + PlaybackPreviewController.formatTime(time));
+            VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
+            if (selectedVi != null) {
+                markerUndoManager.record(selectedVi.getFile(), timelineControl.getStartMarker(), timelineControl.getEndMarker());
+            }
+            isRestoringMarkers = true;
+            try {
+                timelineControl.setEndMarker(time);
+                endTimeLabel.setText("END: " + PlaybackPreviewController.formatTime(time));
+                syncTrackedMarkers(selectedVi);
+            } finally {
+                isRestoringMarkers = false;
+            }
+            fileListCoordinator.saveCurrentTrimToMemory();
             infoLabel.setText("End: " + PlaybackPreviewController.formatTime(time));
         }
+    }
+
+    @FXML
+    private void handleUndo() {
+        VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
+        if (selectedVi == null) {
+            return;
+        }
+        Optional<MarkerUndoManager.MarkerSnapshot> snap = markerUndoManager.undo(
+                selectedVi.getFile(), timelineControl.getStartMarker(), timelineControl.getEndMarker());
+        snap.ifPresent(s -> applyMarkerSnapshot(selectedVi, s, "Undo marker change"));
+    }
+
+    @FXML
+    private void handleRedo() {
+        VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
+        if (selectedVi == null) {
+            return;
+        }
+        Optional<MarkerUndoManager.MarkerSnapshot> snap = markerUndoManager.redo(
+                selectedVi.getFile(), timelineControl.getStartMarker(), timelineControl.getEndMarker());
+        snap.ifPresent(s -> applyMarkerSnapshot(selectedVi, s, "Redo marker change"));
+    }
+
+    private void applyMarkerSnapshot(VideoItem selectedVi, MarkerUndoManager.MarkerSnapshot snapshot, String message) {
+        if (!snapshot.file().equals(selectedVi.getFile())) {
+            infoLabel.setText("Undo/Redo skipped (marker belongs to " + snapshot.file().getName() + ")");
+            return;
+        }
+        isRestoringMarkers = true;
+        try {
+            timelineControl.setStartMarker(snapshot.start());
+            timelineControl.setEndMarker(snapshot.end());
+            startTimeLabel.setText("START: " + PlaybackPreviewController.formatTime(snapshot.start()));
+            endTimeLabel.setText("END: " + PlaybackPreviewController.formatTime(snapshot.end()));
+            syncTrackedMarkers(selectedVi);
+        } finally {
+            isRestoringMarkers = false;
+        }
+        fileListCoordinator.saveCurrentTrimToMemory();
+        infoLabel.setText(message);
+    }
+
+    @FXML
+    private void handlePreviewOutput() {
+        VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
+        if (selectedVi == null) {
+            infoLabel.setText("Select a video first to preview output.");
+            return;
+        }
+        double start = timelineControl.getStartMarker();
+        double end = timelineControl.getEndMarker();
+        if (end <= start) {
+            infoLabel.setText("End marker must be after start marker for output preview.");
+            return;
+        }
+        var window = menuBar != null && menuBar.getScene() != null ? menuBar.getScene().getWindow() : null;
+        videoPreview.showPreviewModal(window, selectedVi.getFile(), start, end);
     }
 
     @FXML

@@ -8,6 +8,9 @@ import io.github.taylan1477.massvideocutter.model.TrimRecipe;
 import io.github.taylan1477.massvideocutter.model.VideoItem;
 import io.github.taylan1477.massvideocutter.util.AppSettings;
 import io.github.taylan1477.massvideocutter.util.VideoFormats;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import javafx.collections.transformation.FilteredList;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
 import javafx.scene.input.Clipboard;
@@ -39,6 +42,7 @@ public class FileListCoordinator {
     private static final Logger logger = LoggerFactory.getLogger(FileListCoordinator.class);
 
     private final ListView<VideoItem> fileListView;
+    private final ComboBox<String> statusFilterCombo;
     private final ListView<String> inspector;
     private final Label infoLabel;
     private final Label startTimeLabel;
@@ -49,8 +53,12 @@ public class FileListCoordinator {
     private final Supplier<File> lastRecipeDirectorySupplier;
     private final java.util.function.Consumer<File> lastRecipeDirectoryConsumer;
 
+    private final ObservableList<VideoItem> masterItems = FXCollections.observableArrayList();
+    private final FilteredList<VideoItem> filteredItems = new FilteredList<>(masterItems, item -> true);
+
     public FileListCoordinator(
             ListView<VideoItem> fileListView,
+            ComboBox<String> statusFilterCombo,
             ListView<String> inspector,
             Label infoLabel,
             Label startTimeLabel,
@@ -61,6 +69,7 @@ public class FileListCoordinator {
             Supplier<File> lastRecipeDirectorySupplier,
             java.util.function.Consumer<File> lastRecipeDirectoryConsumer) {
         this.fileListView = fileListView;
+        this.statusFilterCombo = statusFilterCombo;
         this.inspector = inspector;
         this.infoLabel = infoLabel;
         this.startTimeLabel = startTimeLabel;
@@ -73,14 +82,41 @@ public class FileListCoordinator {
     }
 
     public void initialize() {
+        fileListView.setItems(filteredItems);
+        setupStatusFilter();
         setupFileListView();
         setupInspector();
         setupDragAndDrop();
     }
 
+    public void refreshFilter() {
+        applyStatusPredicate(statusFilterCombo != null ? statusFilterCombo.getValue() : "All");
+    }
+
+    private void setupStatusFilter() {
+        if (statusFilterCombo == null) {
+            return;
+        }
+        statusFilterCombo.getItems().setAll("All", "Pending", "Success", "Error");
+        statusFilterCombo.setValue("All");
+        statusFilterCombo.valueProperty().addListener((obs, oldVal, newVal) -> applyStatusPredicate(newVal));
+    }
+
+    private void applyStatusPredicate(String filterLabel) {
+        if (filterLabel == null || "All".equalsIgnoreCase(filterLabel)) {
+            filteredItems.setPredicate(item -> true);
+        } else if ("Pending".equalsIgnoreCase(filterLabel)) {
+            filteredItems.setPredicate(item -> item.getState() == ProcessState.PENDING);
+        } else if ("Success".equalsIgnoreCase(filterLabel)) {
+            filteredItems.setPredicate(item -> item.getState() == ProcessState.SUCCESS);
+        } else if ("Error".equalsIgnoreCase(filterLabel)) {
+            filteredItems.setPredicate(item -> item.getState() == ProcessState.ERROR);
+        }
+    }
+
     public VideoItem findVideoItem(File file) {
         if (file == null) return null;
-        for (VideoItem item : fileListView.getItems()) {
+        for (VideoItem item : masterItems) {
             if (item.getFile().equals(file)) return item;
         }
         return null;
@@ -90,11 +126,11 @@ public class FileListCoordinator {
         VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
         if (selectedVi != null) {
             stateStore.remove(selectedVi.getFile());
-            fileListView.getItems().remove(selectedVi);
+            masterItems.remove(selectedVi);
             infoLabel.setText("Removed: " + selectedVi.getName());
             logger.debug("Removed file: {}", selectedVi.getName());
 
-            if (fileListView.getItems().isEmpty()) {
+            if (masterItems.isEmpty()) {
                 previewController.disposePlayer();
             }
         }
@@ -123,7 +159,7 @@ public class FileListCoordinator {
 
             for (File file : selectedFiles) {
                 if (findVideoItem(file) == null) {
-                    fileListView.getItems().add(new VideoItem(file));
+                    masterItems.add(new VideoItem(file));
                 }
             }
 
@@ -177,7 +213,7 @@ public class FileListCoordinator {
                 var selected = new ArrayList<>(fileListView.getSelectionModel().getSelectedItems());
                 if (!selected.isEmpty()) {
                     selected.forEach(vi -> stateStore.remove(vi.getFile()));
-                    fileListView.getItems().removeAll(selected);
+                    masterItems.removeAll(selected);
                     infoLabel.setText("Removed " + selected.size() + " files");
                 }
                 event.consume();
@@ -244,7 +280,7 @@ public class FileListCoordinator {
             if (db.hasFiles()) {
                 for (File file : db.getFiles()) {
                     if (VideoFormats.isVideoFile(file) && findVideoItem(file) == null) {
-                        fileListView.getItems().add(new VideoItem(file));
+                        masterItems.add(new VideoItem(file));
                         success = true;
                     }
                 }
@@ -330,7 +366,7 @@ public class FileListCoordinator {
                     sel.add(vi);
                 }
                 sel.forEach(v -> stateStore.remove(v.getFile()));
-                fileListView.getItems().removeAll(sel);
+                masterItems.removeAll(sel);
                 infoLabel.setText("Removed " + sel.size() + " files");
             });
 

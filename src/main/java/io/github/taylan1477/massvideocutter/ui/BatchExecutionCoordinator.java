@@ -1,6 +1,8 @@
 package io.github.taylan1477.massvideocutter.ui;
 
 import io.github.taylan1477.massvideocutter.core.BatchProcessFacade;
+import io.github.taylan1477.massvideocutter.core.SceneDetector;
+import io.github.taylan1477.massvideocutter.core.SubtitleDetector;
 import io.github.taylan1477.massvideocutter.core.TrimMethod;
 import io.github.taylan1477.massvideocutter.core.TrimStrategy;
 import io.github.taylan1477.massvideocutter.core.VolumeAnalyzer;
@@ -8,7 +10,9 @@ import io.github.taylan1477.massvideocutter.core.trimdb.TrimStateStore;
 import io.github.taylan1477.massvideocutter.model.ProcessState;
 import io.github.taylan1477.massvideocutter.model.VideoItem;
 import io.github.taylan1477.massvideocutter.util.AppSettings;
+import io.github.taylan1477.massvideocutter.util.I18n;
 import io.github.taylan1477.massvideocutter.util.ProgressUpdater;
+import io.github.taylan1477.massvideocutter.util.TrayNotifier;
 import javafx.application.Platform;
 import javafx.concurrent.Task;
 import javafx.scene.control.Label;
@@ -21,6 +25,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -73,6 +78,11 @@ public class BatchExecutionCoordinator {
     }
 
     public void runAutoDetect(Consumer<VolumeAnalyzer.IntroOutroResult> onSelectedDetected) {
+        runAutoDetect(TrimMethod.AUDIO_ANALYZER, onSelectedDetected);
+    }
+
+    public void runAutoDetect(TrimMethod method, Consumer<VolumeAnalyzer.IntroOutroResult> onSelectedDetected) {
+        TrimMethod effectiveMethod = method != null ? method : TrimMethod.AUDIO_ANALYZER;
         List<File> files = fileListView.getItems().stream()
                 .map(VideoItem::getFile)
                 .collect(Collectors.toList());
@@ -89,7 +99,9 @@ public class BatchExecutionCoordinator {
         Task<Void> batchTask = new Task<>() {
             @Override
             protected Void call() {
-                VolumeAnalyzer analyzer = new VolumeAnalyzer();
+                VolumeAnalyzer audioAnalyzer = new VolumeAnalyzer();
+                SceneDetector sceneDetector = new SceneDetector();
+                SubtitleDetector subtitleDetector = new SubtitleDetector();
 
                 for (int i = 0; i < files.size(); i++) {
                     File file = files.get(i);
@@ -98,7 +110,15 @@ public class BatchExecutionCoordinator {
                             infoLabel.setText("Analyzing " + (index + 1) + "/" + files.size() + ": " + file.getName()));
 
                     try {
-                        VolumeAnalyzer.IntroOutroResult result = analyzer.detectIntroOutro(file.getAbsolutePath());
+                        VolumeAnalyzer.IntroOutroResult result = switch (effectiveMethod) {
+                            case SCENE_DETECTOR -> sceneDetector.detectIntroOutro(file.getAbsolutePath());
+                            case SUBTITLE_DETECTOR -> {
+                                double duration = VolumeAnalyzer.getVideoDuration(file.getAbsolutePath());
+                                Optional<VolumeAnalyzer.IntroOutroResult> detected = subtitleDetector.detectIntroOutro(file, duration);
+                                yield detected.orElse(null);
+                            }
+                            default -> audioAnalyzer.detectIntroOutro(file.getAbsolutePath());
+                        };
                         if (result != null) {
                             results.put(file, result);
                             final String logEntry = String.format("\u2713 %s | Intro: 0-%ss | Outro: %s",
@@ -140,7 +160,7 @@ public class BatchExecutionCoordinator {
             infoLabel.setText("Analysis failed: " + batchTask.getException().getMessage());
         });
 
-        new Thread(batchTask, "audio-auto-detect").start();
+        new Thread(batchTask, "auto-detect-" + effectiveMethod.name().toLowerCase()).start();
     }
 
     public void executeSingleTrim(
@@ -251,6 +271,7 @@ public class BatchExecutionCoordinator {
                     if (progress >= 1.0) {
                         infoLabel.setText("Batch trim complete!");
                         emitTelemetry(successCount.get(), perFileSaved * successCount.get(), currentMethod);
+                        TrayNotifier.notifyInfo(I18n.get("tray.batchCompleteTitle"), I18n.get("tray.batchCompleteBody"));
                     }
                     fileListView.refresh();
                 }));

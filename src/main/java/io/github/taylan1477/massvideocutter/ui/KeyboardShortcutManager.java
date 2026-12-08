@@ -4,6 +4,7 @@ import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,7 +25,9 @@ public class KeyboardShortcutManager {
             Runnable onSetStart,
             Runnable onSetEnd,
             DoubleConsumer onSeekRelative,
-            Runnable onRemoveSelected
+            Runnable onRemoveSelected,
+            Runnable onUndo,
+            Runnable onRedo
     ) {}
 
     public void attach(MenuBar menuBar, Actions actions) {
@@ -36,6 +39,22 @@ public class KeyboardShortcutManager {
                 if (scene.getFocusOwner() instanceof TextField) return;
 
                 boolean shift = event.isShiftDown();
+                if (event.isControlDown()) {
+                    if (event.getCode() == KeyCode.Z) {
+                        if (shift) {
+                            if (actions.onRedo() != null) actions.onRedo().run();
+                        } else {
+                            if (actions.onUndo() != null) actions.onUndo().run();
+                        }
+                        event.consume();
+                        return;
+                    }
+                    if (event.getCode() == KeyCode.Y) {
+                        if (actions.onRedo() != null) actions.onRedo().run();
+                        event.consume();
+                        return;
+                    }
+                }
                 switch (event.getCode()) {
                     case SPACE -> {
                         actions.onPlayPause().run();

@@ -48,6 +48,7 @@ public class PlaybackPreviewController {
     private final Consumer<Boolean> restoringMarkersSetter;
 
     private final Map<String, double[]> waveformCache = new HashMap<>();
+    private final ThumbnailGenerator thumbnailGenerator = new ThumbnailGenerator();
     private final AtomicLong frameRequestSeq = new AtomicLong(0);
     private final ExecutorService frameExecutor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "frame-preview-worker");
@@ -128,6 +129,8 @@ public class PlaybackPreviewController {
 
     public void playVideo(File file) {
         disposePlayer();
+        timelineControl.resetZoom();
+        timelineControl.setThumbnails(java.util.List.of());
         showLivePlayerMode();
         playWithMediaPlayer(file, file, false);
     }
@@ -412,5 +415,12 @@ public class PlaybackPreviewController {
                         infoLabel.setText(readyMessage);
                     }));
         }
+
+        thumbnailGenerator.generateStripAsync(file, duration, 10)
+                .thenAccept(imgs -> Platform.runLater(() -> {
+                    if (isStillSelected(file) && imgs != null && !imgs.isEmpty()) {
+                        timelineControl.setThumbnails(imgs);
+                    }
+                }));
     }
 }
