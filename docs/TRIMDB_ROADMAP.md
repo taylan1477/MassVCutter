@@ -227,6 +227,17 @@ public class EpisodeMatcher {
 
 ---
 
+### Phase 7: Desktop Architecture & Next-Gen Playback Engine (Future Decision)
+
+JavaFX `MediaPlayer` lacks native support for MKV, HEVC/H.265 (10-bit), AV1, Opus, FLAC, and embedded ASS subtitles. While fast stream-copy remuxing (`-c:a copy`) reduced H.264 MKV load time from ~20s to ~1.1s, eliminating remuxing altogether and supporting all modern anime codecs requires one of the two paths below (keeping the Spring Boot `trimdb-server` backend unchanged in both):
+
+| Option | Architecture | Pros | Trade-offs |
+|--------|--------------|------|------------|
+| **Option A (In-Place Upgrade)** | Keep Java + JavaFX, replace `MediaPlayer` with **`libmpv`** or **`vlcj`** | Zero remux / zero temp files, instant (~0.2s) native playback for MKV, 10-bit HEVC, AV1, and ASS subtitles; preserves 100% of existing Java codebase and tests | Remains JavaFX UI; larger bundled runtime (~100 MB with `jpackage`) |
+| **Option B (v2.0 Desktop Rewrite)** | **Tauri v2 (Rust + React/TypeScript)** + embedded **`mpv` / `ffmpeg`** | Lightweight installer (~15–20 MB), low RAM footprint, modern Web/Canvas timeline UX, instant native codec playback; reuses existing Spring Boot `trimdb-server` as-is | Full rewrite of the desktop client & UI |
+
+---
+
 ## 🖥️ UI Mockups
 
 ### Recipe Browser Dialog
@@ -285,6 +296,7 @@ public class EpisodeMatcher {
 | Phase 4: Community Features | 3 weeks | v2.1.0 |
 | Phase 5: Auth & Gamification | 3 weeks | v2.2.0 |
 | Phase 6: Advanced Matching | Ongoing | v2.x |
+| Phase 7: Next-Gen Playback / Desktop Architecture (Option A: `libmpv`/`vlcj` or Option B: Tauri v2 + `mpv`) | Planned | v3.0 |
 
 ---
 
