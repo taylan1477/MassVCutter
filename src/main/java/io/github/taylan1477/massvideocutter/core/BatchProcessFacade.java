@@ -28,8 +28,14 @@ public class BatchProcessFacade {
             taskManager.submit(() -> {
                 String input  = file.getAbsolutePath();
                 String output = AppSettings.getInstance().getOutputPath(input);
-                boolean ok    = trimFacade.trimVideo(input, output, startSec, endSec);
-                callback.onFileProcessed(file, ok, output);
+                boolean ok = false;
+                try {
+                    ok = trimFacade.trimVideo(input, output, startSec, endSec);
+                } catch (Exception e) {
+                    ok = false;
+                } finally {
+                    callback.onFileProcessed(file, ok, output);
+                }
             });
         }
     }

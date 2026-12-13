@@ -255,22 +255,23 @@ public class BatchExecutionCoordinator {
         progressBar.setProgress(0);
         inspector.getItems().clear();
 
-        AtomicInteger successCount = new AtomicInteger(0);
+        AtomicInteger completedCount = new AtomicInteger(0);
         double perFileSaved = estimateSecondsSaved(files.get(0), start, end, activeDuration);
 
         ProgressUpdater updater = new ProgressUpdater(files.size(), (progress, file) ->
                 Platform.runLater(() -> {
-                    progressBar.setProgress(progress);
+                    int done = completedCount.incrementAndGet();
+                    double uiProgress = (double) done / files.size();
+                    progressBar.setProgress(uiProgress);
                     VideoItem vi = itemLookup.apply(file);
                     if (vi != null) {
                         vi.setState(ProcessState.SUCCESS);
                         vi.setSelected(false);
                     }
-                    successCount.incrementAndGet();
                     inspector.getItems().add(file.getName() + " -> done \u2713");
-                    if (progress >= 1.0) {
+                    if (done >= files.size()) {
                         infoLabel.setText("Batch trim complete!");
-                        emitTelemetry(successCount.get(), perFileSaved * successCount.get(), currentMethod);
+                        emitTelemetry(done, perFileSaved * done, currentMethod);
                         TrayNotifier.notifyInfo(I18n.get("tray.batchCompleteTitle"), I18n.get("tray.batchCompleteBody"));
                     }
                     fileListView.refresh();

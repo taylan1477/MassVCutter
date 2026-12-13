@@ -276,9 +276,16 @@ public class TrimDbApiClient {
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json))
                     .build();
-            httpClient.sendAsync(request, HttpResponse.BodyHandlers.discarding())
+            httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+                    .thenAccept(response -> {
+                        if (response.statusCode() >= 200 && response.statusCode() < 300) {
+                            logger.info("Telemetry recorded ({} video(s), method={})", videosTrimmed, trimMethod);
+                        } else {
+                            logger.warn("Telemetry rejected (HTTP {}): {}", response.statusCode(), response.body());
+                        }
+                    })
                     .exceptionally(ex -> {
-                        logger.debug("Telemetry upload skipped (server offline): {}", ex.getMessage());
+                        logger.warn("Telemetry upload failed (server offline or unreachable): {}", ex.getMessage());
                         return null;
                     });
         } catch (Exception e) {
