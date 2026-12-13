@@ -6,7 +6,7 @@
 
     <groupId>io.github.taylan1477</groupId>
     <artifactId>MassVideoCutter</artifactId>
-    <version>0.6.0</version>
+    <version>1.0.0</version>
     <name>MassVideoCutter</name>
 
     <properties>

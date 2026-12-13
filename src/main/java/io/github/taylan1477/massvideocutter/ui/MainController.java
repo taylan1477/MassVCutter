@@ -139,7 +139,7 @@ public class MainController {
                 payload.secondsSaved(),
                 payload.bytesSaved(),
                 payload.trimMethod(),
-                "0.6.0"
+                "1.0.0"
         ));
         batchCoordinator.setAutoSubmitPromptConsumer(this::promptAutoSubmitRecipe);
 

@@ -1,6 +1,8 @@
 # TrimDB Implementation Roadmap
 
 > **Community-Powered Trim Database for Mass Video Cutter**
+>
+> **Release Schedule (`v1.0.0` -> `v2.0.0` -> `v3.0.0`):** See [RoadtoRelease.md](RoadtoRelease.md) ([Turkish](Gereksiz/%5BTR%5DRoadtoRelease.md)) for the post-`v1.0.0` priority/difficulty matrix, sequential version plan, cloud launch strategy, and `v3.0.0` architecture roadmap.
 
 This document outlines the technical implementation plan for TrimDB - a system that allows users to share and reuse intro/outro detection results across the community.
 
@@ -95,7 +97,7 @@ public class UserRating {
 **Goal:** Allow users to export/import trim recipes as JSON files without any backend.
 
 | Task | Priority | Effort |
-|------|----------|--------|
+| ------ | ---------- | -------- |
 | Create `TrimRecipe` data model | P0 | 2h |
 | Add "Export Recipe" button to UI | P0 | 3h |
 | Generate JSON from detection results | P0 | 2h |
@@ -113,7 +115,7 @@ public class UserRating {
 **Goal:** Reliably match user's video files to recipe episodes even with different filenames.
 
 | Matching Method | Implementation | Accuracy |
-|-----------------|----------------|----------|
+| ----------------- | ---------------- | ---------- |
 | Duration Match | Compare video duration ±2s tolerance | 85% |
 | Episode Regex | Extract episode number from filename (e.g., E01, - 05 -) | 80% |
 | Combined Score | Weighted combination of Duration + Regex | 99% |
@@ -157,7 +159,7 @@ public class EpisodeMatcher {
 #### API Endpoints
 
 | Method | Endpoint | Description |
-|--------|----------|-------------|
+| -------- | ---------- | ------------- |
 | `GET` | `/api/recipes?series={name}` | Search recipes by series in the online library |
 | `GET` | `/api/recipes/{id}` | Get recipe details and download |
 | `POST` | `/api/recipes` | Upload and share a new recipe to the library |
@@ -170,8 +172,8 @@ public class EpisodeMatcher {
 #### Tech Stack
 
 | Component | Technology | Rationale |
-|-----------|------------|-----------|
-| JSON Format| **Jackson** | Enterprise standard for open-source Java projects, integrates natively with Spring Boot |
+| ----------- | ------------ | ----------- |
+| JSON Format | **Jackson** | Enterprise standard for open-source Java projects, integrates natively with Spring Boot |
 | Backend | Spring Boot 3 | Java ecosystem, easy integration, robust |
 | Database | PostgreSQL | Reliable, JSON support for fast queries |
 | Auth | OAuth2 (GitHub/Google) | No password management, secure |
@@ -179,15 +181,17 @@ public class EpisodeMatcher {
 | Hosting | Render / Railway / Fly.io (Free Tier) | $0 initial cost |
 
 #### Infrastructure Evolution
+
 1. **MVP (0-1000 users):** $0/month. Render (Backend) + Supabase (Database). JSON recipes stored directly in PostgreSQL as `JSONB` for instant retrieval. Users authenticate via OAuth2 (GitHub/Google/Discord) - no password storage.
 2. **Growth (1000+ users):** $5-$10/month. Migrate to Hetzner/DigitalOcean VPS. Scale storage to Cloudflare R2 (10GB free tier) if recipe count reaches millions.
 
 ---
 
+
 ### Phase 4: Community Features ✅ Completed
 
 | Feature | Description | Priority | Status |
-|---------|-------------|----------|--------|
+| --------- | ------------- | ---------- | -------- |
 | **Rating System** | 1-5 star ratings per recipe | P0 | ✅ Done |
 | **Download Counter** | Track popularity | P0 | ✅ Done |
 | **Report System** | Flag incorrect timings | P0 | ✅ Done |
@@ -198,6 +202,7 @@ public class EpisodeMatcher {
 | **Auto-Submit** | Prompt to share after batch auto-detection | P2 | ✅ Done |
 
 #### Community & Marketing Strategy
+
 - **Target Audience:** "Data Hoarders" and anime archivists.
 - **Distribution Channels:** Reddit (`r/DataHoarder`, `r/animepiracy`, `r/PleX`, `r/jellyfin`), Discord servers for media servers.
 - **Hook:** A simple GIF showing 1000+ episodes being trimmed in 3 seconds using a downloaded recipe.
@@ -213,6 +218,7 @@ public class EpisodeMatcher {
 | **Part 2: Rich Profiles & Leaderboards** | `RankCalculator` ranks, `ProfileController`, `LeaderboardController` (creators & trimmers) | P1 | ✅ Done (Backend) / ⏳ Desktop Leaderboard UI |
 
 #### Phase 5 Strategy
+
 - **Part 1 (Pre-Launch):** Secure the backend with Google OAuth2. Start collecting valuable telemetry anonymously or tied to basic accounts.
 - **Part 2 (Post-Launch Update):** Introduce gamification elements to keep the community engaged, rewarding top contributors with cosmetics and ranks.
 
@@ -221,7 +227,7 @@ public class EpisodeMatcher {
 ### Phase 6: Advanced Matching & Desktop UX Polish ✅ Completed
 
 | Feature | Description | Status |
-|---------|-------------|--------|
+| --------- | ------------- | -------- |
 | **Scene Detection** | FFmpeg scene-change / blackframe intro & outro detection (`SceneDetector`, `SceneDetectStrategy`) | ✅ Done |
 | **Subtitle Detection** | Parse `.srt` / `.ass` & embedded subtitle streams for OP/ED markers (`SubtitleDetector`) | ✅ Done |
 | **Video Hash / Template Learning** | 64-bit dHash frame matcher (`ImageHashMatcher`) + multi-episode clustering (`TemplateLearner`) | ✅ Done (Core) / ⏳ UI Wiring |
@@ -293,7 +299,7 @@ JavaFX `MediaPlayer` lacks native support for MKV, HEVC/H.265 (10-bit), AV1, Opu
 ## 📅 Timeline
 
 | Phase | Status | Target |
-|-------|--------|--------|
+| ------- | -------- | -------- |
 | Phase 1: Local Import/Export | ✅ Completed | v1.1.0 |
 | Phase 2: Episode Matching | ✅ Completed | v1.2.0 |
 | Phase 3: Cloud Backend & Docker Stack | ✅ Completed (Cloud Deploy pending) | v2.0.0 |

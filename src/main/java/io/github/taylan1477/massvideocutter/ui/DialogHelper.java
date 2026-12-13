@@ -75,7 +75,7 @@ public class DialogHelper {
     public void showAboutDialog() {
         Alert about = new Alert(Alert.AlertType.NONE);
         about.setTitle("About MassVCutter");
-        about.setHeaderText("MassVCutter v0.6.0");
+        about.setHeaderText("MassVCutter v1.0.0");
 
         VBox content = new VBox(8);
         content.setPadding(new Insets(10));
@@ -83,7 +83,7 @@ public class DialogHelper {
         Label titleLabel = new Label("MassVCutter");
         titleLabel.setStyle("-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #FFA500;");
 
-        Label versionLabel = new Label("Version 0.6.0");
+        Label versionLabel = new Label("Version 1.0.0");
         versionLabel.setStyle("-fx-font-size: 13px; -fx-text-fill: #cccccc;");
 
         Label descLabel = new Label("Mass Video Cutter \u2014 Batch trim tool with\naudio-based intro/outro detection for anime.");

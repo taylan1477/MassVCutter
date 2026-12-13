@@ -10,7 +10,7 @@
 	</parent>
 	<groupId>io.github.taylan1477</groupId>
 	<artifactId>trimdb-server</artifactId>
-	<version>0.0.1-SNAPSHOT</version>
+	<version>1.0.0</version>
 	<name>trimdb-server</name>
 	<description/>
 	<url/>
