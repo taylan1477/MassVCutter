@@ -15,6 +15,8 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.media.MediaView;
 import javafx.stage.FileChooser;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.Map;
 import java.util.Optional;
@@ -32,6 +34,7 @@ public class MainController {
     @FXML private MenuItem undoMenuItem;
     @FXML private MenuItem redoMenuItem;
     @FXML private MenuItem previewOutputMenuItem;
+    @FXML private MenuItem learnTemplateMenuItem;
     @FXML private MenuItem loginMenuItem;
     @FXML private ProgressBar progressBar;
     @FXML private MediaView mediaView;
@@ -48,6 +51,7 @@ public class MainController {
     @FXML private ToggleButton btnScene;
     @FXML private ToggleButton btnSubtitle;
     @FXML private ToggleButton btnChapter;
+    @FXML private ToggleButton btnImageMatch;
     @FXML private ToggleGroup methodGroup;
 
     private final TrimStateStore trimStateStore = new TrimStateStore();
@@ -55,6 +59,10 @@ public class MainController {
     private final VideoPreview videoPreview = new VideoPreview();
     private final DialogHelper dialogHelper = new DialogHelper();
     private final KeyboardShortcutManager shortcutManager = new KeyboardShortcutManager();
+
+    private BufferedImage introReferenceImage;
+    private BufferedImage outroReferenceImage;
+    private ImageMatchStrategy imageMatchStrategy;
 
     private TimelineControl timelineControl;
     private Map<TrimMethod, TrimStrategy> strategies;
@@ -76,12 +84,15 @@ public class MainController {
         TrimFacade trimFacade = new TrimFacade();
         BatchProcessFacade batchFacade = new BatchProcessFacade(trimFacade, new TaskManager());
 
+        imageMatchStrategy = new ImageMatchStrategy(trimFacade, () -> introReferenceImage, () -> outroReferenceImage);
+
         strategies = Map.of(
                 TrimMethod.MANUAL, new ManualTrimStrategy(trimFacade),
                 TrimMethod.AUDIO_ANALYZER, new AudioAnalyzerStrategy(trimFacade, true),
                 TrimMethod.SCENE_DETECTOR, new SceneDetectStrategy(trimFacade),
                 TrimMethod.SUBTITLE_DETECTOR, new SubtitleDetectStrategy(trimFacade),
-                TrimMethod.CHAPTER_DETECTOR, new ChapterDetectStrategy(trimFacade)
+                TrimMethod.CHAPTER_DETECTOR, new ChapterDetectStrategy(trimFacade),
+                TrimMethod.IMAGE_MATCH, imageMatchStrategy
         );
 
         timelineControl = new TimelineControl();
@@ -229,7 +240,9 @@ public class MainController {
     }
 
     private void updateUIForMethod(TrimMethod method) {
-        boolean showImagePanels = (method == TrimMethod.MANUAL || method == TrimMethod.SCENE_DETECTOR);
+        boolean showImagePanels = (method == TrimMethod.MANUAL
+                || method == TrimMethod.SCENE_DETECTOR
+                || method == TrimMethod.IMAGE_MATCH);
         introImage.setVisible(showImagePanels);
         introImage.setManaged(showImagePanels);
         outroImage.setVisible(showImagePanels);
@@ -252,8 +265,43 @@ public class MainController {
         } else if (btnChapter != null && btnChapter.isSelected()) {
             currentMethod = TrimMethod.CHAPTER_DETECTOR;
             batchCoordinator.runAutoDetect(TrimMethod.CHAPTER_DETECTOR, previewController::applyDetectionResult);
+        } else if (btnImageMatch != null && btnImageMatch.isSelected()) {
+            currentMethod = TrimMethod.IMAGE_MATCH;
+            if (introReferenceImage != null || outroReferenceImage != null) {
+                batchCoordinator.runImageMatchDetect(
+                        imageMatchStrategy, introReferenceImage, outroReferenceImage, previewController::applyDetectionResult);
+            } else {
+                double start = timelineControl.getStartMarker();
+                double end = timelineControl.getEndMarker();
+                double duration = previewController.getCurrentVideoDuration();
+                VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
+                if (selectedVi != null && duration > 0 && (start > 0 || (end > 0 && end < duration))) {
+                    handleLearnTemplate();
+                } else {
+                    infoLabel.setText("Click INTRO/OUTRO images to load reference frames, or set markers and use Edit -> Learn Template.");
+                }
+            }
         }
         updateUIForMethod(currentMethod);
+    }
+
+    @FXML
+    private void handleLearnTemplate() {
+        VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
+        if (selectedVi == null) {
+            infoLabel.setText("Select a sample episode and set start/end markers first.");
+            return;
+        }
+        double duration = previewController.getCurrentVideoDuration();
+        double start = timelineControl.getStartMarker();
+        double end = timelineControl.getEndMarker();
+        if (duration <= 0 || (start <= 0 && (end <= 0 || end >= duration))) {
+            infoLabel.setText("Adjust START or END markers on this episode before learning a template.");
+            return;
+        }
+        currentMethod = TrimMethod.IMAGE_MATCH;
+        batchCoordinator.runTemplateLearn(
+                imageMatchStrategy, selectedVi, start, end, duration, previewController::applyDetectionResult);
     }
 
     @FXML
@@ -410,6 +458,13 @@ public class MainController {
         File selectedFile = fileChooser.showOpenDialog(introImage.getScene().getWindow());
         if (selectedFile != null) {
             introImage.setImage(new Image(selectedFile.toURI().toString()));
+            try {
+                introReferenceImage = ImageIO.read(selectedFile);
+                infoLabel.setText("Loaded intro reference: " + selectedFile.getName());
+            } catch (Exception ex) {
+                introReferenceImage = null;
+                infoLabel.setText("Could not decode intro image: " + selectedFile.getName());
+            }
         }
     }
 
@@ -422,6 +477,13 @@ public class MainController {
         File selectedFile = fileChooser.showOpenDialog(outroImage.getScene().getWindow());
         if (selectedFile != null) {
             outroImage.setImage(new Image(selectedFile.toURI().toString()));
+            try {
+                outroReferenceImage = ImageIO.read(selectedFile);
+                infoLabel.setText("Loaded outro reference: " + selectedFile.getName());
+            } catch (Exception ex) {
+                outroReferenceImage = null;
+                infoLabel.setText("Could not decode outro image: " + selectedFile.getName());
+            }
         }
     }
 

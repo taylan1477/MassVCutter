@@ -39,6 +39,7 @@
                <MenuItem fx:id="redoMenuItem" mnemonicParsing="false" text="Redo Marker (Ctrl+Y)" onAction="#handleRedo" />
                <SeparatorMenuItem />
                <MenuItem fx:id="previewOutputMenuItem" mnemonicParsing="false" text="Preview Output..." onAction="#handlePreviewOutput" />
+               <MenuItem fx:id="learnTemplateMenuItem" mnemonicParsing="false" text="Learn Template &amp; Apply to All" onAction="#handleLearnTemplate" />
                <SeparatorMenuItem />
                <MenuItem mnemonicParsing="false" text="Delete Selected" />
                <MenuItem mnemonicParsing="false" text="Clear All" />
@@ -95,6 +96,7 @@
             <ToggleButton fx:id="btnScene" text="&#127916; Scene" styleClass="method-toggle-vertical" maxWidth="Infinity" toggleGroup="$methodGroup" onAction="#handleMethodChange" />
             <ToggleButton fx:id="btnSubtitle" text="&#128172; Subtitle" styleClass="method-toggle-vertical" maxWidth="Infinity" toggleGroup="$methodGroup" onAction="#handleMethodChange" />
             <ToggleButton fx:id="btnChapter" text="&#128209; Chapter" styleClass="method-toggle-vertical" maxWidth="Infinity" toggleGroup="$methodGroup" onAction="#handleMethodChange" />
+            <ToggleButton fx:id="btnImageMatch" text="&#128444; Image" styleClass="method-toggle-vertical" maxWidth="Infinity" toggleGroup="$methodGroup" onAction="#handleMethodChange" />
          </VBox>
       </VBox>
    </left>

@@ -2,6 +2,7 @@ package io.github.taylan1477.massvideocutter.ui;
 
 import io.github.taylan1477.massvideocutter.core.BatchProcessFacade;
 import io.github.taylan1477.massvideocutter.core.ChapterDetector;
+import io.github.taylan1477.massvideocutter.core.ImageMatchStrategy;
 import io.github.taylan1477.massvideocutter.core.SceneDetector;
 import io.github.taylan1477.massvideocutter.core.SubtitleDetector;
 import io.github.taylan1477.massvideocutter.core.TrimMethod;
@@ -22,6 +23,7 @@ import javafx.scene.control.ProgressBar;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
@@ -164,6 +166,163 @@ public class BatchExecutionCoordinator {
         });
 
         new Thread(batchTask, "auto-detect-" + effectiveMethod.name().toLowerCase()).start();
+    }
+
+    public void runImageMatchDetect(
+            ImageMatchStrategy strategy,
+            BufferedImage introRef,
+            BufferedImage outroRef,
+            Consumer<VolumeAnalyzer.IntroOutroResult> onSelectedDetected) {
+        if (strategy == null || (introRef == null && outroRef == null)) {
+            infoLabel.setText("Load an INTRO or OUTRO reference image first.");
+            return;
+        }
+        List<File> files = fileListView.getItems().stream()
+                .map(VideoItem::getFile)
+                .collect(Collectors.toList());
+        if (files.isEmpty()) {
+            infoLabel.setText("Add videos first!");
+            return;
+        }
+
+        infoLabel.setText("Image matching " + files.size() + " video(s)...");
+        progressBar.setProgress(0);
+        Map<File, VolumeAnalyzer.IntroOutroResult> results = new ConcurrentHashMap<>();
+
+        Task<Void> task = new Task<>() {
+            @Override
+            protected Void call() {
+                for (int i = 0; i < files.size(); i++) {
+                    File file = files.get(i);
+                    final int index = i;
+                    Platform.runLater(() ->
+                            infoLabel.setText("Image matching " + (index + 1) + "/" + files.size() + ": " + file.getName()));
+                    try {
+                        double duration = VolumeAnalyzer.getVideoDuration(file.getAbsolutePath());
+                        Optional<VolumeAnalyzer.IntroOutroResult> hit =
+                                strategy.detectByReferenceImages(file, duration, introRef, outroRef);
+                        if (hit.isPresent()) {
+                            VolumeAnalyzer.IntroOutroResult r = hit.get();
+                            results.put(file, r);
+                            final String logEntry = String.format("\u2713 %s | Img: %ss - %ss",
+                                    file.getName().substring(0, Math.min(20, file.getName().length())),
+                                    PlaybackPreviewController.formatTime(r.recommendedTrimStart),
+                                    PlaybackPreviewController.formatTime(r.recommendedTrimEnd));
+                            Platform.runLater(() -> inspector.getItems().add(logEntry));
+                        } else {
+                            Platform.runLater(() -> inspector.getItems().add("\u2717 " + file.getName() + " - No image match"));
+                        }
+                    } catch (Exception ex) {
+                        logger.error("Image matching failed for {}: {}", file.getName(), ex.getMessage());
+                        Platform.runLater(() -> inspector.getItems().add("\u2717 " + file.getName() + " - Error"));
+                    }
+                    final double progress = (double) (i + 1) / files.size();
+                    Platform.runLater(() -> progressBar.setProgress(progress));
+                }
+                return null;
+            }
+        };
+
+        task.setOnSucceeded(e -> {
+            progressBar.setProgress(1.0);
+            infoLabel.setText("Image match complete: " + results.size() + "/" + files.size() + " videos matched");
+            stateStore.replaceAll(results);
+            VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
+            if (selectedVi != null && results.containsKey(selectedVi.getFile())) {
+                onSelectedDetected.accept(results.get(selectedVi.getFile()));
+            }
+            if (!results.isEmpty() && autoSubmitPromptConsumer != null) {
+                autoSubmitPromptConsumer.accept(results.size());
+            }
+        });
+
+        task.setOnFailed(e -> {
+            progressBar.setProgress(0);
+            infoLabel.setText("Image match failed: " + task.getException().getMessage());
+        });
+
+        Thread worker = new Thread(task, "image-match-detect");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    public void runTemplateLearn(
+            ImageMatchStrategy strategy,
+            VideoItem sampleItem,
+            double sampleStart,
+            double sampleEnd,
+            double sampleDuration,
+            Consumer<VolumeAnalyzer.IntroOutroResult> onSelectedDetected) {
+        if (strategy == null || sampleItem == null) {
+            return;
+        }
+        List<File> files = fileListView.getItems().stream()
+                .map(VideoItem::getFile)
+                .collect(Collectors.toList());
+        if (files.isEmpty()) {
+            infoLabel.setText("Add videos first!");
+            return;
+        }
+
+        infoLabel.setText("Learning template from " + sampleItem.getName() + "...");
+        progressBar.setProgress(ProgressBar.INDETERMINATE_PROGRESS);
+
+        Task<Map<File, VolumeAnalyzer.IntroOutroResult>> task = new Task<>() {
+            @Override
+            protected Map<File, VolumeAnalyzer.IntroOutroResult> call() {
+                double resolvedSampleDuration = sampleDuration > 0
+                        ? sampleDuration
+                        : safeVideoDuration(sampleItem.getFile());
+                return strategy.learnAndApplyTemplate(
+                        sampleItem.getFile(),
+                        resolvedSampleDuration,
+                        sampleStart,
+                        sampleEnd,
+                        files,
+                        BatchExecutionCoordinator::safeVideoDuration
+                );
+            }
+        };
+
+        task.setOnSucceeded(e -> {
+            progressBar.setProgress(1.0);
+            Map<File, VolumeAnalyzer.IntroOutroResult> results = task.getValue();
+            if (results != null && !results.isEmpty()) {
+                stateStore.replaceAll(results);
+                results.forEach((f, r) -> inspector.getItems().add(String.format("\u2713 %s | Template: %ss - %ss",
+                        f.getName().substring(0, Math.min(20, f.getName().length())),
+                        PlaybackPreviewController.formatTime(r.recommendedTrimStart),
+                        PlaybackPreviewController.formatTime(r.recommendedTrimEnd))));
+                infoLabel.setText("Template applied to " + results.size() + " episode(s).");
+                VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
+                if (selectedVi != null && results.containsKey(selectedVi.getFile())) {
+                    onSelectedDetected.accept(results.get(selectedVi.getFile()));
+                }
+            } else {
+                infoLabel.setText("Could not project template to loaded videos.");
+            }
+        });
+
+        task.setOnFailed(e -> {
+            progressBar.setProgress(0);
+            infoLabel.setText("Template learning failed: " + task.getException().getMessage());
+        });
+
+        Thread worker = new Thread(task, "template-learn-batch");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private static double safeVideoDuration(File file) {
+        if (file == null) {
+            return -1.0;
+        }
+        try {
+            return VolumeAnalyzer.getVideoDuration(file.getAbsolutePath());
+        } catch (Exception e) {
+            logger.debug("Could not probe video duration for {}: {}", file.getName(), e.getMessage());
+            return -1.0;
+        }
     }
 
     public void executeSingleTrim(
