@@ -33,9 +33,17 @@ public final class VideoPreviewHelper {
 
     private VideoPreviewHelper() {}
 
-    public record ProbeInfo(double durationSeconds, String videoCodec) {
+    public record ProbeInfo(double durationSeconds, String videoCodec, String audioCodec) {
+        public ProbeInfo(double durationSeconds, String videoCodec) {
+            this(durationSeconds, videoCodec, "");
+        }
+
         public boolean isH264() {
             return "h264".equalsIgnoreCase(videoCodec);
+        }
+
+        public boolean isJavaFxCompatibleAudio() {
+            return "aac".equalsIgnoreCase(audioCodec) || "mp3".equalsIgnoreCase(audioCodec);
         }
     }
 
@@ -55,21 +63,21 @@ public final class VideoPreviewHelper {
     }
 
     /**
-     * Probes video duration and primary video codec in a single ffprobe call.
+     * Probes video duration, primary video codec, and primary audio codec in a single ffprobe call.
      */
     public static ProbeInfo probe(File file) {
         if (file == null || !file.isFile()) {
-            return new ProbeInfo(0, "");
+            return new ProbeInfo(0, "", "");
         }
 
         double duration = 0;
-        String codec = "";
+        String videoCodec = "";
+        String audioCodec = "";
 
         List<String> cmd = List.of(
                 getFfprobePath(),
                 "-v", "error",
-                "-select_streams", "v:0",
-                "-show_entries", "stream=codec_name:format=duration",
+                "-show_entries", "stream=codec_type,codec_name:format=duration",
                 "-of", "default=noprint_wrappers=1",
                 file.getAbsolutePath()
         );
@@ -78,10 +86,14 @@ public final class VideoPreviewHelper {
             Process process = new ProcessBuilder(cmd).redirectErrorStream(true).start();
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
+                String pendingCodec = "";
+                String pendingType = "";
                 while ((line = reader.readLine()) != null) {
                     line = line.trim();
                     if (line.startsWith("codec_name=")) {
-                        codec = line.substring("codec_name=".length()).trim().toLowerCase(Locale.ROOT);
+                        pendingCodec = line.substring("codec_name=".length()).trim().toLowerCase(Locale.ROOT);
+                    } else if (line.startsWith("codec_type=")) {
+                        pendingType = line.substring("codec_type=".length()).trim().toLowerCase(Locale.ROOT);
                     } else if (line.startsWith("duration=")) {
                         String val = line.substring("duration=".length()).trim();
                         if (!val.isEmpty() && !val.equalsIgnoreCase("N/A")) {
@@ -90,6 +102,16 @@ public final class VideoPreviewHelper {
                             } catch (NumberFormatException ignored) {
                             }
                         }
+                    }
+
+                    if (!pendingCodec.isEmpty() && !pendingType.isEmpty()) {
+                        if ("video".equals(pendingType) && videoCodec.isEmpty()) {
+                            videoCodec = pendingCodec;
+                        } else if ("audio".equals(pendingType) && audioCodec.isEmpty()) {
+                            audioCodec = pendingCodec;
+                        }
+                        pendingCodec = "";
+                        pendingType = "";
                     }
                 }
             }
@@ -100,14 +122,18 @@ public final class VideoPreviewHelper {
             logger.warn("ffprobe failed for {}: {}", file.getName(), e.getMessage());
         }
 
-        return new ProbeInfo(duration, codec);
+        return new ProbeInfo(duration, videoCodec, audioCodec);
     }
 
     /**
      * Fast-remuxes an H.264 video into a cached temporary MP4 so JavaFX MediaPlayer can play it live.
-     * Returns null if remux fails.
+     * Uses pure stream copy when audio is already JavaFX-compatible (AAC/MP3).
      */
     public static File remuxToPreviewMp4(File sourceFile) {
+        return remuxToPreviewMp4(sourceFile, probe(sourceFile).isJavaFxCompatibleAudio());
+    }
+
+    public static File remuxToPreviewMp4(File sourceFile, boolean copyAudio) {
         if (sourceFile == null || !sourceFile.isFile()) {
             return null;
         }
@@ -125,20 +151,9 @@ public final class VideoPreviewHelper {
 
             // Write to temp file first, then atomically rename to avoid serving half-written cache
             Path partPath = PREVIEW_DIR.resolve(key + ".part.mp4");
-            List<String> cmd = List.of(
-                    getFfmpegPath(),
-                    "-y",
-                    "-i", sourceFile.getAbsolutePath(),
-                    "-map", "0:v:0",
-                    "-map", "0:a:0?",
-                    "-c:v", "copy",
-                    "-c:a", "aac",
-                    "-b:a", "128k",
-                    "-movflags", "+faststart",
-                    partPath.toString()
-            );
+            List<String> cmd = buildRemuxCommand(getFfmpegPath(), sourceFile, partPath, copyAudio);
 
-            logger.info("Remuxing H.264 preview for {}: {}", sourceFile.getName(), targetFile.getName());
+            logger.info("Remuxing H.264 preview (copyAudio={}) for {}: {}", copyAudio, sourceFile.getName(), targetFile.getName());
             Process process = new ProcessBuilder(cmd).redirectErrorStream(true).start();
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
                 while (reader.readLine() != null) {
@@ -170,6 +185,32 @@ public final class VideoPreviewHelper {
             logger.warn("Preview remux error for {}: {}", sourceFile.getName(), e.getMessage());
             return null;
         }
+    }
+
+    public static List<String> buildRemuxCommand(String ffmpegPath, File sourceFile, Path outputPath, boolean copyAudio) {
+        if (copyAudio) {
+            return List.of(
+                    ffmpegPath,
+                    "-y",
+                    "-i", sourceFile.getAbsolutePath(),
+                    "-map", "0:v:0",
+                    "-map", "0:a:0?",
+                    "-c:v", "copy",
+                    "-c:a", "copy",
+                    outputPath.toString()
+            );
+        }
+        return List.of(
+                ffmpegPath,
+                "-y",
+                "-i", sourceFile.getAbsolutePath(),
+                "-map", "0:v:0",
+                "-map", "0:a:0?",
+                "-c:v", "copy",
+                "-c:a", "aac",
+                "-b:a", "128k",
+                outputPath.toString()
+        );
     }
 
     /**

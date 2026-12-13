@@ -308,7 +308,7 @@ public class PlaybackPreviewController {
                 Task<File> remuxTask = new Task<>() {
                     @Override
                     protected File call() {
-                        return VideoPreviewHelper.remuxToPreviewMp4(file);
+                        return VideoPreviewHelper.remuxToPreviewMp4(file, probe.isJavaFxCompatibleAudio());
                     }
                 };
                 remuxTask.setOnSucceeded(ev -> {

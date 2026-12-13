@@ -17,6 +17,10 @@ import javafx.stage.Stage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Objects;
 
@@ -66,9 +70,12 @@ public class TrimDbBrowserController {
                             ? String.format("\u2B50 %.1f (%d)", recipe.getAverageRating(), recipe.getRatingCount())
                             : "\u2B50 No ratings";
                     String dlStr = "\uD83D\uDCE5 " + recipe.getDownloadCount();
+                    String createdStr = formatCreatedDate(recipe.getCreated());
+                    String createdSegment = createdStr.isEmpty() ? "" : "  |  \uD83D\uDCC5 " + createdStr;
+                    String descSegment = desc.isBlank() ? "" : "  |  " + desc;
 
-                    Label detailLabel = new Label(String.format("By: %s  |  Eps: %d  |  %s  %s  |  %s",
-                            contributor, recipe.getEpisodeCount(), ratingStr, dlStr, desc));
+                    Label detailLabel = new Label(String.format("By: %s  |  Eps: %d  |  %s  %s%s%s",
+                            contributor, recipe.getEpisodeCount(), ratingStr, dlStr, createdSegment, descSegment));
                     detailLabel.getStyleClass().add("recipe-detail");
 
                     box.getChildren().addAll(titleLabel, detailLabel);
@@ -192,9 +199,11 @@ public class TrimDbBrowserController {
         Label header = new Label(selectedRecipe.getSeries() + " (v" + selectedRecipe.getVersion() + ")");
         header.getStyleClass().add("settings-title");
 
+        String createdStr = formatCreatedDate(selectedRecipe.getCreated());
         Label meta = new Label("Contributor: "
                 + (selectedRecipe.getContributor() != null ? selectedRecipe.getContributor() : "Anonymous")
-                + "  |  Episodes: " + selectedRecipe.getEpisodeCount());
+                + "  |  Episodes: " + selectedRecipe.getEpisodeCount()
+                + (createdStr.isEmpty() ? "" : "  |  Created: " + createdStr));
         meta.getStyleClass().add("settings-hint");
 
         ListView<String> episodesList = new ListView<>();
@@ -397,5 +406,23 @@ public class TrimDbBrowserController {
             cursor = cursor.getCause();
         }
         return "\u26A0 " + prefix + ": Server unreachable or unknown network error.";
+    }
+
+    private static final DateTimeFormatter CREATED_DISPLAY_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+    public static String formatCreatedDate(String rawCreated) {
+        if (rawCreated == null || rawCreated.isBlank()) {
+            return "";
+        }
+        String trimmed = rawCreated.trim();
+        try {
+            return LocalDateTime.parse(trimmed).format(CREATED_DISPLAY_FORMAT);
+        } catch (Exception ignored) {
+        }
+        try {
+            return Instant.parse(trimmed).atZone(ZoneId.systemDefault()).format(CREATED_DISPLAY_FORMAT);
+        } catch (Exception ignored) {
+        }
+        return trimmed.length() >= 16 ? trimmed.substring(0, 16).replace('T', ' ') : trimmed;
     }
 }
