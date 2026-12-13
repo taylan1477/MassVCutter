@@ -144,13 +144,15 @@ public class EpisodeMatcher {
 
 **Goal:** Central database where users can share, rate, and reuse trim data online, creating an open-source community library of video trimming data. This allows users to simply download a recipe and trim instantly without analyzing.
 
-- [x] Spring Boot 4 Backend REST API (RecipeController)
-- [x] Flyway Database Migrations (V1__init.sql)
-- [x] PostgreSQL database setup (	rimdb-postgres)
-- [x] Java client integration (TrimDbApiClient)
-- [x] Desktop UI Browser (TrimDbBrowserController & 	rimdb_browser.fxml)
-- [x] Direct recipe upload via Export Dialog
+- [x] Spring Boot 4 Backend REST API (`RecipeController`, `AuthController`, `TelemetryController`, `CommentController`, `ProfileController`, `LeaderboardController`)
+- [x] Flyway Database Migrations (`V1__init.sql`, `V2__users_auth_and_telemetry.sql`, `V3__community_and_gamification.sql`)
+- [x] PostgreSQL + API Docker Compose full stack (`trimdb-postgres` + `trimdb-api`, multi-stage `Dockerfile`)
+- [x] Security hardening (Rate limiting, Bean Validation, JWT HS256 enforcement, loopback OAuth2 validation)
+- [x] Java client integration (`TrimDbApiClient`)
+- [x] Desktop UI Browser (`TrimDbBrowserController` & `trimdb_browser.fxml`: auto-popular, health status, Details + comments modal, created date)
+- [x] Direct recipe upload via Export Dialog & Auto-Submit prompt
 - [x] Community metrics: Download counter, 1-5 star ratings, and reports
+- [ ] Public cloud deployment (VPS / Render / Railway / Fly.io + HTTPS + Google OAuth "Publish app")
 
 #### API Endpoints
 
@@ -182,18 +184,18 @@ public class EpisodeMatcher {
 
 ---
 
-### Phase 4: Community Features
+### Phase 4: Community Features ✅ Completed
 
-| Feature | Description | Priority |
-|---------|-------------|----------|
-| **Rating System** | 1-5 star ratings per recipe | P0 |
-| **Download Counter** | Track popularity | P0 |
-| **Report System** | Flag incorrect timings | P0 |
-| **Comments** | Discuss recipe accuracy | P1 |
-| **Contributor Profiles** | User pages with all recipes | P1 |
-| **Recipe Versioning** | Update recipes, keep history | P2 |
-| **Merge Recipes** | Combine multiple sources | P2 |
-| **Auto-Submit** | Prompt to share after analysis | P2 |
+| Feature | Description | Priority | Status |
+|---------|-------------|----------|--------|
+| **Rating System** | 1-5 star ratings per recipe | P0 | ✅ Done |
+| **Download Counter** | Track popularity | P0 | ✅ Done |
+| **Report System** | Flag incorrect timings | P0 | ✅ Done |
+| **Comments** | `GET/POST/DELETE /api/recipes/{id}/comments` + Details modal UI | P1 | ✅ Done |
+| **Contributor Profiles** | `GET /api/users/{id}` & `PUT /api/users/me` (PII-free public profile) | P1 | ✅ Done |
+| **Recipe Versioning** | `PUT/DELETE /api/recipes/{id}`, `GET /versions` history snapshots | P2 | ✅ Done |
+| **Merge Recipes** | `POST /api/recipes/merge` combining episode timings | P2 | ✅ Done |
+| **Auto-Submit** | Prompt to share after batch auto-detection | P2 | ✅ Done |
 
 #### Community & Marketing Strategy
 - **Target Audience:** "Data Hoarders" and anime archivists.
@@ -203,12 +205,12 @@ public class EpisodeMatcher {
 
 ---
 
-### Phase 5: User Accounts & Gamification (Auth & Stats)
+### Phase 5: User Accounts & Gamification (Auth & Stats) ✅ Completed
 
-| Feature | Description | Priority |
-|---------|-------------|----------|
-| **Part 1: Auth & Telemetry MVP** | Google OAuth2 Login, basic backend telemetry (total trims, time saved), simple Login UI | P0 |
-| **Part 2: Rich Profiles & Leaderboards** | User Avatars, Bios, Titles (e.g. "Arşiv Ustası"), Top Recipe Creators & Top Trimmers Leaderboards | P1 |
+| Feature | Description | Priority | Status |
+|---------|-------------|----------|--------|
+| **Part 1: Auth & Telemetry MVP** | Google OAuth2 + RFC 8252 loopback login, HS256 JWT, `dev-login` gated to `dev` profile, telemetry endpoints & Desktop Login UI | P0 | ✅ Done |
+| **Part 2: Rich Profiles & Leaderboards** | `RankCalculator` ranks, `ProfileController`, `LeaderboardController` (creators & trimmers) | P1 | ✅ Done (Backend) / ⏳ Desktop Leaderboard UI |
 
 #### Phase 5 Strategy
 - **Part 1 (Pre-Launch):** Secure the backend with Google OAuth2. Start collecting valuable telemetry anonymously or tied to basic accounts.
@@ -216,14 +218,16 @@ public class EpisodeMatcher {
 
 ---
 
-### Phase 6: Advanced Matching
+### Phase 6: Advanced Matching & Desktop UX Polish ✅ Completed
 
-| Feature | Description |
-|---------|-------------|
-| **Video Hash** | Hash first 5 frames for exact match |
-| **Subtitle Detection** | Parse SRT for "Opening" / "Ending" markers |
-| **MAL/AniList Integration** | Auto-fill series metadata |
-| **Batch Verification** | Spot-check random episodes for accuracy |
+| Feature | Description | Status |
+|---------|-------------|--------|
+| **Scene Detection** | FFmpeg scene-change / blackframe intro & outro detection (`SceneDetector`, `SceneDetectStrategy`) | ✅ Done |
+| **Subtitle Detection** | Parse `.srt` / `.ass` & embedded subtitle streams for OP/ED markers (`SubtitleDetector`) | ✅ Done |
+| **Video Hash / Template Learning** | 64-bit dHash frame matcher (`ImageHashMatcher`) + multi-episode clustering (`TemplateLearner`) | ✅ Done (Core) / ⏳ UI Wiring |
+| **MAL / AniList Integration** | `AnimeMetadataClient` (AniList GraphQL + optional `MAL Client ID` in Settings) + Export Auto-Fill | ✅ Done |
+| **Desktop UX & Performance** | Undo/Redo, Timeline Zoom, Thumbnail Strip, Output Preview, Status Filter, TR/EN i18n, System Tray, fast MKV `-c:a copy` preview (~1.1s) | ✅ Done |
+| **DX & Quality** | `MainController` modularized, JUnit 5 Surefire (`66` desktop + `19` backend tests), GitHub Actions CI, Post-Wave-2 Security Audit | ✅ Done |
 
 ---
 
@@ -288,15 +292,15 @@ JavaFX `MediaPlayer` lacks native support for MKV, HEVC/H.265 (10-bit), AV1, Opu
 
 ## 📅 Timeline
 
-| Phase | Duration | Target |
-|-------|----------|--------|
-| Phase 1: Local Import/Export | 2 weeks | v1.1.0 |
-| Phase 2: Episode Matching | 2 weeks | v1.2.0 |
-| Phase 3: Cloud Backend | 4 weeks | v2.0.0 |
-| Phase 4: Community Features | 3 weeks | v2.1.0 |
-| Phase 5: Auth & Gamification | 3 weeks | v2.2.0 |
-| Phase 6: Advanced Matching | Ongoing | v2.x |
-| Phase 7: Next-Gen Playback / Desktop Architecture (Option A: `libmpv`/`vlcj` or Option B: Tauri v2 + `mpv`) | Planned | v3.0 |
+| Phase | Status | Target |
+|-------|--------|--------|
+| Phase 1: Local Import/Export | ✅ Completed | v1.1.0 |
+| Phase 2: Episode Matching | ✅ Completed | v1.2.0 |
+| Phase 3: Cloud Backend & Docker Stack | ✅ Completed (Cloud Deploy pending) | v2.0.0 |
+| Phase 4: Community Features | ✅ Completed | v2.1.0 |
+| Phase 5: Auth & Gamification | ✅ Completed (Desktop Leaderboard UI pending) | v2.2.0 |
+| Phase 6: Advanced Matching & Desktop UX Polish | ✅ Completed | v2.3.0 |
+| Phase 7: Next-Gen Playback / Desktop Architecture (Option A: `libmpv`/`vlcj` or Option B: Tauri v2 + `mpv`) | 🚧 Planned | v3.0 |
 
 ---
 
