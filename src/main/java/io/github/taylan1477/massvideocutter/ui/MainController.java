@@ -47,6 +47,7 @@ public class MainController {
     @FXML private ToggleButton btnAudio;
     @FXML private ToggleButton btnScene;
     @FXML private ToggleButton btnSubtitle;
+    @FXML private ToggleButton btnChapter;
     @FXML private ToggleGroup methodGroup;
 
     private final TrimStateStore trimStateStore = new TrimStateStore();
@@ -79,7 +80,8 @@ public class MainController {
                 TrimMethod.MANUAL, new ManualTrimStrategy(trimFacade),
                 TrimMethod.AUDIO_ANALYZER, new AudioAnalyzerStrategy(trimFacade, true),
                 TrimMethod.SCENE_DETECTOR, new SceneDetectStrategy(trimFacade),
-                TrimMethod.SUBTITLE_DETECTOR, new SubtitleDetectStrategy(trimFacade)
+                TrimMethod.SUBTITLE_DETECTOR, new SubtitleDetectStrategy(trimFacade),
+                TrimMethod.CHAPTER_DETECTOR, new ChapterDetectStrategy(trimFacade)
         );
 
         timelineControl = new TimelineControl();
@@ -247,6 +249,9 @@ public class MainController {
         } else if (btnSubtitle != null && btnSubtitle.isSelected()) {
             currentMethod = TrimMethod.SUBTITLE_DETECTOR;
             batchCoordinator.runAutoDetect(TrimMethod.SUBTITLE_DETECTOR, previewController::applyDetectionResult);
+        } else if (btnChapter != null && btnChapter.isSelected()) {
+            currentMethod = TrimMethod.CHAPTER_DETECTOR;
+            batchCoordinator.runAutoDetect(TrimMethod.CHAPTER_DETECTOR, previewController::applyDetectionResult);
         }
         updateUIForMethod(currentMethod);
     }

@@ -94,6 +94,7 @@
             <ToggleButton fx:id="btnAudio" text="&#128266; Audio" styleClass="method-toggle-vertical" maxWidth="Infinity" toggleGroup="$methodGroup" onAction="#handleMethodChange" />
             <ToggleButton fx:id="btnScene" text="&#127916; Scene" styleClass="method-toggle-vertical" maxWidth="Infinity" toggleGroup="$methodGroup" onAction="#handleMethodChange" />
             <ToggleButton fx:id="btnSubtitle" text="&#128172; Subtitle" styleClass="method-toggle-vertical" maxWidth="Infinity" toggleGroup="$methodGroup" onAction="#handleMethodChange" />
+            <ToggleButton fx:id="btnChapter" text="&#128209; Chapter" styleClass="method-toggle-vertical" maxWidth="Infinity" toggleGroup="$methodGroup" onAction="#handleMethodChange" />
          </VBox>
       </VBox>
    </left>

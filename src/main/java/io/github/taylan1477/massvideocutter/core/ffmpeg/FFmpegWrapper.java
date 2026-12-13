@@ -21,6 +21,16 @@ public class FFmpegWrapper {
 
     public static String getExecutablePath() { return FFMPEG_PATH; }
 
+    public static String getFfprobePath() {
+        if (FFMPEG_PATH.endsWith("ffmpeg.exe")) {
+            return FFMPEG_PATH.substring(0, FFMPEG_PATH.length() - "ffmpeg.exe".length()) + "ffprobe.exe";
+        }
+        if (FFMPEG_PATH.endsWith("ffmpeg")) {
+            return FFMPEG_PATH.substring(0, FFMPEG_PATH.length() - "ffmpeg".length()) + "ffprobe";
+        }
+        return "ffprobe";
+    }
+
     /**
      * Check if FFmpeg is available and executable.
      */

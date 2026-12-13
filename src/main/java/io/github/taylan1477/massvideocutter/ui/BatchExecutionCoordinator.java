@@ -1,6 +1,7 @@
 package io.github.taylan1477.massvideocutter.ui;
 
 import io.github.taylan1477.massvideocutter.core.BatchProcessFacade;
+import io.github.taylan1477.massvideocutter.core.ChapterDetector;
 import io.github.taylan1477.massvideocutter.core.SceneDetector;
 import io.github.taylan1477.massvideocutter.core.SubtitleDetector;
 import io.github.taylan1477.massvideocutter.core.TrimMethod;
@@ -102,6 +103,7 @@ public class BatchExecutionCoordinator {
                 VolumeAnalyzer audioAnalyzer = new VolumeAnalyzer();
                 SceneDetector sceneDetector = new SceneDetector();
                 SubtitleDetector subtitleDetector = new SubtitleDetector();
+                ChapterDetector chapterDetector = new ChapterDetector();
 
                 for (int i = 0; i < files.size(); i++) {
                     File file = files.get(i);
@@ -117,6 +119,7 @@ public class BatchExecutionCoordinator {
                                 Optional<VolumeAnalyzer.IntroOutroResult> detected = subtitleDetector.detectIntroOutro(file, duration);
                                 yield detected.orElse(null);
                             }
+                            case CHAPTER_DETECTOR -> chapterDetector.detectIntroOutro(file, 0.0).orElse(null);
                             default -> audioAnalyzer.detectIntroOutro(file.getAbsolutePath());
                         };
                         if (result != null) {
