@@ -269,7 +269,7 @@ public class TrimDbApiClient {
             payload.put("secondsSaved", Math.max(0.0, secondsSaved));
             payload.put("bytesSaved", Math.max(0L, bytesSaved));
             payload.put("trimMethod", trimMethod != null ? trimMethod : "UNKNOWN");
-            payload.put("appVersion", appVersion != null ? appVersion : "0.6.0");
+            payload.put("appVersion", appVersion != null ? appVersion : "1.0.0");
 
             String json = mapper.writeValueAsString(payload);
             HttpRequest request = requestBuilder(baseUrl + "/api/telemetry/events")

@@ -69,6 +69,7 @@ public class ThumbnailGenerator {
     private byte[] extractSingleThumbnail(String ffmpeg, File videoFile, double timestampSeconds) throws Exception {
         List<String> cmd = List.of(
                 ffmpeg,
+                "-v", "error",
                 "-ss", String.format(java.util.Locale.US, "%.2f", timestampSeconds),
                 "-i", videoFile.getAbsolutePath(),
                 "-frames:v", "1",
@@ -80,9 +81,9 @@ public class ThumbnailGenerator {
 
         ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.redirectErrorStream(false);
+        pb.redirectError(ProcessBuilder.Redirect.DISCARD);
         Process process = pb.start();
         try {
-            process.getErrorStream().close();
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
             try (InputStream is = process.getInputStream()) {
                 is.transferTo(baos);

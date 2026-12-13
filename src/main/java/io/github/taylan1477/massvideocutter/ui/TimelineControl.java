@@ -22,6 +22,7 @@ import javafx.scene.text.FontWeight;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Combined Timeline + Waveform control with draggable START/END markers.
@@ -136,38 +137,53 @@ public class TimelineControl extends Pane {
         draw();
     }
 
+    public static List<String> buildWaveformCommand(String ffmpegPath, String videoPath) {
+        return List.of(
+                ffmpegPath,
+                "-v", "error",
+                "-i", videoPath,
+                "-map", "0:a:0?",
+                "-ac", "1",
+                "-ar", "8000",
+                "-f", "s16le",
+                "-vn",
+                "-sn",
+                "-dn",
+                "-"
+        );
+    }
+
     private double[] extractWaveform(String videoPath) throws Exception {
         int sampleCount = 400; // More bars = more detail
         List<Short> rawSamples = new ArrayList<>();
 
-        // Extract audio for full video (no -t limit)
-        ProcessBuilder pb = new ProcessBuilder(
-                FFMPEG_PATH,
-                "-i", videoPath,
-                "-ac", "1",                     // Mono
-                "-ar", "8000",                  // 8kHz sample rate
-                "-f", "s16le",                  // Raw 16-bit samples
-                "-vn",                          // No video
-                "-"                             // Output to stdout
-        );
+        ProcessBuilder pb = new ProcessBuilder(buildWaveformCommand(FFMPEG_PATH, videoPath));
+        pb.redirectErrorStream(false);
+        pb.redirectError(ProcessBuilder.Redirect.DISCARD);
 
-        pb.redirectErrorStream(false); // Don't mix stderr
         Process process = pb.start();
+        try {
+            byte[] buffer = new byte[8192];
+            try (var inputStream = process.getInputStream()) {
+                int bytesRead;
+                while ((bytesRead = inputStream.read(buffer)) != -1) {
+                    for (int i = 0; i < bytesRead - 1; i += 2) {
+                        short sample = (short) ((buffer[i + 1] << 8) | (buffer[i] & 0xFF));
+                        rawSamples.add(sample);
+                    }
+                }
+            }
 
-        // Read raw audio data
-        byte[] buffer = new byte[8192];
-        var inputStream = process.getInputStream();
-        int bytesRead;
-        
-        // Read all audio data
-        while ((bytesRead = inputStream.read(buffer)) != -1) {
-            for (int i = 0; i < bytesRead - 1; i += 2) {
-                short sample = (short) ((buffer[i + 1] << 8) | (buffer[i] & 0xFF));
-                rawSamples.add(sample);
+            boolean finished = process.waitFor(30, TimeUnit.SECONDS);
+            if (!finished) {
+                logger.warn("Waveform extraction timed out for {}, terminating FFmpeg", videoPath);
+                process.destroyForcibly();
+            }
+        } finally {
+            if (process.isAlive()) {
+                process.destroyForcibly();
             }
         }
-
-        process.waitFor();
 
         if (rawSamples.isEmpty()) {
             logger.debug("No audio samples extracted, using placeholder");

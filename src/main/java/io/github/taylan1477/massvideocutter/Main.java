@@ -41,7 +41,7 @@ public class Main extends Application {
         });
 
         Parent root = FXMLLoader.load(Objects.requireNonNull(getClass().getResource("/io/github/taylan1477/massvideocutter/menu.fxml")));
-        primaryStage.setTitle("MassVCutter v0.6.0");
+        primaryStage.setTitle("MassVCutter v1.0.0");
 
         // Create scene
         Scene scene = new Scene(root);
@@ -52,7 +52,7 @@ public class Main extends Application {
         primaryStage.setScene(scene);
         primaryStage.show();
 
-        logger.info("MassVCutter v0.6.0 started successfully");
+        logger.info("MassVCutter v1.0.0 started successfully");
 
         // Check FFmpeg availability after UI is shown
         checkFFmpegAvailability();

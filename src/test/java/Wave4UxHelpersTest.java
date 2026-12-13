@@ -1,4 +1,5 @@
 import io.github.taylan1477.massvideocutter.core.ffmpeg.VideoPreviewHelper;
+import io.github.taylan1477.massvideocutter.ui.TimelineControl;
 import io.github.taylan1477.massvideocutter.ui.TrimDbBrowserController;
 import io.github.taylan1477.massvideocutter.ui.VideoPreview;
 import org.junit.jupiter.api.Test;
@@ -74,5 +75,16 @@ class Wave4UxHelpersTest {
         assertEquals("2026-12-08", TrimDbBrowserController.formatCreatedDate("2026-12-08"));
         assertEquals("", TrimDbBrowserController.formatCreatedDate(null));
         assertEquals("", TrimDbBrowserController.formatCreatedDate("   "));
+    }
+
+    @Test
+    void buildWaveformCommand_silencesStderrAndMapsPrimaryAudioOnly() {
+        List<String> cmd = TimelineControl.buildWaveformCommand("ffmpeg", "hxh.mkv");
+
+        assertTrue(cmd.contains("-v") && "error".equals(cmd.get(cmd.indexOf("-v") + 1)));
+        assertTrue(cmd.contains("-map") && "0:a:0?".equals(cmd.get(cmd.indexOf("-map") + 1)));
+        assertTrue(cmd.contains("-vn"));
+        assertTrue(cmd.contains("-sn"));
+        assertTrue(cmd.contains("-dn"));
     }
 }
