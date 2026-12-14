@@ -38,7 +38,7 @@ public class AppSettings {
     private String userEmail = "";
     private String language = "en";
     private String malClientId = "";
-    private boolean smartCutEnabled = false;
+    private boolean smartCutEnabled = true;
 
     private AppSettings() {}
 
@@ -198,7 +198,7 @@ public class AppSettings {
         public String userEmail = "";
         public String language = "en";
         public String malClientId = "";
-        public boolean smartCutEnabled = false;
+        public boolean smartCutEnabled = true;
 
         public SettingsData() {}
 

@@ -342,16 +342,24 @@ class SmartCutEngineTest {
                 List.of(new SkipSegment(90.0, 180.0, SkipSegment.SegmentType.OP))));
         assertTrue(smartCutCalled.get());
 
+        Path emptyCfgFile = tempDir.resolve("empty_config.json");
         Path cfgFile = tempDir.resolve("config.json");
         AppSettings settings = AppSettings.getInstance();
         boolean prevSmartCut = settings.isSmartCutEnabled();
         try {
-            settings.setSmartCutEnabled(true);
-            settings.saveTo(cfgFile);
+            Files.writeString(emptyCfgFile, "{}");
             settings.setSmartCutEnabled(false);
-            assertFalse(settings.isSmartCutEnabled());
-            settings.loadFrom(cfgFile);
+            settings.loadFrom(emptyCfgFile);
+            assertTrue(settings.isSmartCutEnabled(), "Default smartCutEnabled should be true when omitted");
+
+            settings.setSmartCutEnabled(false);
+            settings.saveTo(cfgFile);
+            settings.setSmartCutEnabled(true);
             assertTrue(settings.isSmartCutEnabled());
+            settings.loadFrom(cfgFile);
+            assertFalse(settings.isSmartCutEnabled());
+        } catch (IOException e) {
+            fail(e);
         } finally {
             settings.setSmartCutEnabled(prevSmartCut);
         }
