@@ -374,38 +374,46 @@ public class MainController {
         segList.getItems().setAll(working);
 
         TextField startField = new TextField();
-        startField.setPromptText("Start (sec)");
-        startField.setPrefWidth(95);
+        startField.setPromptText("Start (mm:ss)");
+        startField.setPrefWidth(105);
         TextField endField = new TextField();
-        endField.setPromptText("End (sec)");
-        endField.setPrefWidth(95);
+        endField.setPromptText("End (mm:ss)");
+        endField.setPrefWidth(105);
         ComboBox<SkipSegment.SegmentType> typeBox = new ComboBox<>();
         typeBox.getItems().setAll(SkipSegment.SegmentType.values());
         typeBox.setValue(SkipSegment.SegmentType.OP);
 
-        Label hint = new Label(String.format(Locale.US,
-                "Define internal segments to remove (e.g., OP 90-180s after a Cold Open). Duration: %.1fs",
-                duration));
+        String durationFormatted = PlaybackPreviewController.formatTime(duration);
+        String defaultHint = "Define segments to skip (accepts mm:ss, hh:mm:ss, or seconds — e.g. 01:30 or 21:40). Duration: "
+                + durationFormatted;
+        Label hint = new Label(defaultHint);
         hint.setWrapText(true);
         hint.getStyleClass().add("settings-hint");
 
         Button addBtn = new Button("Add Segment");
         addBtn.getStyleClass().add("action-button");
+        addBtn.setDefaultButton(true);
         addBtn.setOnAction(ev -> {
-            try {
-                double s = Double.parseDouble(startField.getText().trim());
-                double e = Double.parseDouble(endField.getText().trim());
-                if (s >= 0 && e > s && e <= duration) {
-                    segList.getItems().add(new SkipSegment(s, e, typeBox.getValue()));
-                    startField.clear();
-                    endField.clear();
-                } else {
-                    hint.setText("Invalid range: must satisfy 0 <= start < end <= duration.");
-                }
-            } catch (NumberFormatException ex) {
-                hint.setText("Enter numeric seconds for Start and End.");
+            double s = SegmentCalculator.parseTimestamp(startField.getText());
+            double e = SegmentCalculator.parseTimestamp(endField.getText());
+            if (Double.isFinite(s) && Double.isFinite(e) && s >= 0 && e > s && e <= duration) {
+                segList.getItems().add(new SkipSegment(s, e, typeBox.getValue()));
+                startField.clear();
+                endField.clear();
+                hint.setText(defaultHint);
+                startField.requestFocus();
+            } else {
+                hint.setText("Enter valid times (mm:ss, hh:mm:ss, or seconds) within 00:00 - " + durationFormatted);
             }
         });
+        startField.setOnAction(ev -> {
+            if (!endField.getText().trim().isEmpty()) {
+                addBtn.fire();
+            } else {
+                endField.requestFocus();
+            }
+        });
+        endField.setOnAction(ev -> addBtn.fire());
 
         Button removeBtn = new Button("Remove");
         removeBtn.setOnAction(ev -> {

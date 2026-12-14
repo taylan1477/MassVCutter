@@ -117,4 +117,57 @@ public final class SegmentCalculator {
         }
         return Math.max(0.0, totalDuration - keptSum);
     }
+
+    /**
+     * Parses a user-entered timestamp into seconds.
+     * Supports plain seconds ({@code 90}, {@code 90.5}, {@code 90,5}),
+     * {@code mm:ss(.ms)} ({@code 21:40}, {@code 01:30.5}), and
+     * {@code hh:mm:ss(.ms)} ({@code 1:02:15}).
+     *
+     * @return non-negative seconds, or {@link Double#NaN} if invalid.
+     */
+    public static double parseTimestamp(String input) {
+        if (input == null) {
+            return Double.NaN;
+        }
+        String normalized = input.trim().replace(',', '.');
+        if (normalized.isEmpty()) {
+            return Double.NaN;
+        }
+
+        String[] parts = normalized.split(":", -1);
+        try {
+            if (parts.length == 1) {
+                double sec = Double.parseDouble(parts[0]);
+                return (Double.isFinite(sec) && sec >= 0.0) ? sec : Double.NaN;
+            }
+            if (parts.length == 2) {
+                if (parts[0].isEmpty() || parts[1].isEmpty()) {
+                    return Double.NaN;
+                }
+                int minutes = Integer.parseInt(parts[0]);
+                double seconds = Double.parseDouble(parts[1]);
+                if (minutes < 0 || !Double.isFinite(seconds) || seconds < 0.0 || seconds >= 60.0) {
+                    return Double.NaN;
+                }
+                return minutes * 60.0 + seconds;
+            }
+            if (parts.length == 3) {
+                if (parts[0].isEmpty() || parts[1].isEmpty() || parts[2].isEmpty()) {
+                    return Double.NaN;
+                }
+                int hours = Integer.parseInt(parts[0]);
+                int minutes = Integer.parseInt(parts[1]);
+                double seconds = Double.parseDouble(parts[2]);
+                if (hours < 0 || minutes < 0 || minutes >= 60
+                        || !Double.isFinite(seconds) || seconds < 0.0 || seconds >= 60.0) {
+                    return Double.NaN;
+                }
+                return hours * 3600.0 + minutes * 60.0 + seconds;
+            }
+            return Double.NaN;
+        } catch (NumberFormatException ex) {
+            return Double.NaN;
+        }
+    }
 }

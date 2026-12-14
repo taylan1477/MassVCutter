@@ -126,4 +126,19 @@ class MultiSegmentCutterTest {
         assertEquals(90.0, decoded.getSkipSegments().get(0).start(), 0.01);
         assertEquals(1390.0, decoded.getSkipSegments().get(1).end(), 0.01);
     }
+
+    @Test
+    void parseTimestamp_supportsMmSsHhMmSsAndPlainSeconds() {
+        assertEquals(1300.0, SegmentCalculator.parseTimestamp("21:40"), 0.001);
+        assertEquals(90.5, SegmentCalculator.parseTimestamp("01:30.5"), 0.001);
+        assertEquals(3735.0, SegmentCalculator.parseTimestamp("1:02:15"), 0.001);
+        assertEquals(90.0, SegmentCalculator.parseTimestamp("90"), 0.001);
+        assertEquals(90.5, SegmentCalculator.parseTimestamp("90,5"), 0.001);
+
+        assertTrue(Double.isNaN(SegmentCalculator.parseTimestamp("abc")));
+        assertTrue(Double.isNaN(SegmentCalculator.parseTimestamp("1:75")));
+        assertTrue(Double.isNaN(SegmentCalculator.parseTimestamp("-5")));
+        assertTrue(Double.isNaN(SegmentCalculator.parseTimestamp("")));
+        assertTrue(Double.isNaN(SegmentCalculator.parseTimestamp("1:2:3:4")));
+    }
 }
