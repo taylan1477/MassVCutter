@@ -1,7 +1,9 @@
 package io.github.taylan1477.massvideocutter.core.trimdb;
 
+import io.github.taylan1477.massvideocutter.core.SegmentCalculator;
 import io.github.taylan1477.massvideocutter.core.VolumeAnalyzer;
 import io.github.taylan1477.massvideocutter.model.EpisodeTrim;
+import io.github.taylan1477.massvideocutter.model.SkipSegment;
 import io.github.taylan1477.massvideocutter.model.TrimRecipe;
 
 import java.io.File;
@@ -16,10 +18,40 @@ import java.util.concurrent.ConcurrentHashMap;
 public class TrimStateStore {
 
     private final Map<File, VolumeAnalyzer.IntroOutroResult> results = new ConcurrentHashMap<>();
+    private final Map<File, List<SkipSegment>> skipSegmentsByFile = new ConcurrentHashMap<>();
 
     public void put(File file, VolumeAnalyzer.IntroOutroResult result) {
         if (file != null && result != null) {
             results.put(file, result);
+            List<SkipSegment> inferred = SegmentCalculator.fromIntroOutro(result);
+            if (!inferred.isEmpty()) {
+                skipSegmentsByFile.putIfAbsent(file, inferred);
+            }
+        }
+    }
+
+    public void setSkipSegments(File file, List<SkipSegment> segments) {
+        if (file == null) {
+            return;
+        }
+        if (segments == null || segments.isEmpty()) {
+            skipSegmentsByFile.remove(file);
+        } else {
+            skipSegmentsByFile.put(file, List.copyOf(segments));
+        }
+    }
+
+    public List<SkipSegment> getSkipSegments(File file) {
+        if (file == null) {
+            return List.of();
+        }
+        List<SkipSegment> list = skipSegmentsByFile.get(file);
+        return list != null ? list : List.of();
+    }
+
+    public void clearSkipSegments(File file) {
+        if (file != null) {
+            skipSegmentsByFile.remove(file);
         }
     }
 
@@ -32,7 +64,11 @@ public class TrimStateStore {
     }
 
     public VolumeAnalyzer.IntroOutroResult remove(File file) {
-        return file == null ? null : results.remove(file);
+        if (file == null) {
+            return null;
+        }
+        skipSegmentsByFile.remove(file);
+        return results.remove(file);
     }
 
     public void rename(File oldFile, File newFile) {
@@ -43,12 +79,17 @@ public class TrimStateStore {
         if (existing != null) {
             results.put(newFile, existing);
         }
+        List<SkipSegment> existingSkips = skipSegmentsByFile.remove(oldFile);
+        if (existingSkips != null) {
+            skipSegmentsByFile.put(newFile, existingSkips);
+        }
     }
 
     public void replaceAll(Map<File, VolumeAnalyzer.IntroOutroResult> newResults) {
         results.clear();
+        skipSegmentsByFile.clear();
         if (newResults != null) {
-            results.putAll(newResults);
+            newResults.forEach(this::put);
         }
     }
 
@@ -112,6 +153,10 @@ public class TrimStateStore {
         ep.setIntroEnd(start);
         ep.setOutroStart(effectiveEnd);
         ep.setOutroEnd(duration);
+        List<SkipSegment> skips = getSkipSegments(file);
+        if (!skips.isEmpty()) {
+            ep.setSkipSegments(skips);
+        }
 
         recipe.getEpisodes().add(ep);
         return recipe;

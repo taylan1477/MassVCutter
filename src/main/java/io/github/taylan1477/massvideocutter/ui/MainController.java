@@ -7,23 +7,33 @@ import io.github.taylan1477.massvideocutter.core.metadata.SeriesMetadata;
 import io.github.taylan1477.massvideocutter.core.trimdb.MarkerUndoManager;
 import io.github.taylan1477.massvideocutter.core.trimdb.TrimDbApiClient;
 import io.github.taylan1477.massvideocutter.core.trimdb.TrimStateStore;
+import io.github.taylan1477.massvideocutter.model.SkipSegment;
 import io.github.taylan1477.massvideocutter.model.VideoItem;
 import io.github.taylan1477.massvideocutter.util.AppSettings;
 import io.github.taylan1477.massvideocutter.util.I18n;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
+import javafx.geometry.Insets;
+import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import javafx.scene.media.MediaView;
 import javafx.stage.FileChooser;
+import javafx.stage.Modality;
+import javafx.stage.Stage;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -41,6 +51,7 @@ public class MainController {
     @FXML private MenuItem redoMenuItem;
     @FXML private MenuItem previewOutputMenuItem;
     @FXML private MenuItem learnTemplateMenuItem;
+    @FXML private MenuItem manageSegmentsMenuItem;
     @FXML private MenuItem fetchAniSkipMenuItem;
     @FXML private MenuItem loginMenuItem;
     @FXML private ProgressBar progressBar;
@@ -315,6 +326,125 @@ public class MainController {
         currentMethod = TrimMethod.IMAGE_MATCH;
         batchCoordinator.runTemplateLearn(
                 imageMatchStrategy, selectedVi, start, end, duration, previewController::applyDetectionResult);
+    }
+
+    @FXML
+    private void handleManageSegments() {
+        VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
+        if (selectedVi == null) {
+            infoLabel.setText("Select a video first to manage skip segments.");
+            return;
+        }
+        double duration = previewController.getCurrentVideoDuration();
+        if (duration <= 0) {
+            infoLabel.setText("Wait until video metadata is loaded.");
+            return;
+        }
+
+        File file = selectedVi.getFile();
+        List<SkipSegment> working = new ArrayList<>(trimStateStore.getSkipSegments(file));
+        if (working.isEmpty() && trimStateStore.contains(file)) {
+            working.addAll(SegmentCalculator.fromIntroOutro(trimStateStore.get(file)));
+        }
+
+        Stage modal = new Stage();
+        modal.setTitle("Skip Segments \u2014 " + selectedVi.getName());
+        modal.initModality(Modality.APPLICATION_MODAL);
+        if (menuBar != null && menuBar.getScene() != null) {
+            modal.initOwner(menuBar.getScene().getWindow());
+        }
+
+        ListView<SkipSegment> segList = new ListView<>();
+        segList.setPrefHeight(160);
+        segList.setCellFactory(lv -> new ListCell<>() {
+            @Override
+            protected void updateItem(SkipSegment item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                } else {
+                    setText(String.format(Locale.US, "[%s] %s -> %s (%.1fs)",
+                            item.type().name(),
+                            PlaybackPreviewController.formatTime(item.start()),
+                            PlaybackPreviewController.formatTime(item.end()),
+                            item.duration()));
+                }
+            }
+        });
+        segList.getItems().setAll(working);
+
+        TextField startField = new TextField();
+        startField.setPromptText("Start (sec)");
+        startField.setPrefWidth(95);
+        TextField endField = new TextField();
+        endField.setPromptText("End (sec)");
+        endField.setPrefWidth(95);
+        ComboBox<SkipSegment.SegmentType> typeBox = new ComboBox<>();
+        typeBox.getItems().setAll(SkipSegment.SegmentType.values());
+        typeBox.setValue(SkipSegment.SegmentType.OP);
+
+        Label hint = new Label(String.format(Locale.US,
+                "Define internal segments to remove (e.g., OP 90-180s after a Cold Open). Duration: %.1fs",
+                duration));
+        hint.setWrapText(true);
+        hint.getStyleClass().add("settings-hint");
+
+        Button addBtn = new Button("Add Segment");
+        addBtn.getStyleClass().add("action-button");
+        addBtn.setOnAction(ev -> {
+            try {
+                double s = Double.parseDouble(startField.getText().trim());
+                double e = Double.parseDouble(endField.getText().trim());
+                if (s >= 0 && e > s && e <= duration) {
+                    segList.getItems().add(new SkipSegment(s, e, typeBox.getValue()));
+                    startField.clear();
+                    endField.clear();
+                } else {
+                    hint.setText("Invalid range: must satisfy 0 <= start < end <= duration.");
+                }
+            } catch (NumberFormatException ex) {
+                hint.setText("Enter numeric seconds for Start and End.");
+            }
+        });
+
+        Button removeBtn = new Button("Remove");
+        removeBtn.setOnAction(ev -> {
+            SkipSegment sel = segList.getSelectionModel().getSelectedItem();
+            if (sel != null) {
+                segList.getItems().remove(sel);
+            }
+        });
+        Button clearBtn = new Button("Clear");
+        clearBtn.setOnAction(ev -> segList.getItems().clear());
+
+        Button applyBtn = new Button("Apply & Close");
+        applyBtn.getStyleClass().add("action-button");
+        applyBtn.setOnAction(ev -> {
+            List<SkipSegment> updated = List.copyOf(segList.getItems());
+            trimStateStore.setSkipSegments(file, updated);
+            timelineControl.setSkipSegments(updated);
+            int keptCount = SegmentCalculator.computeKeptRanges(duration, updated).size();
+            infoLabel.setText(updated.isEmpty()
+                    ? "Cleared skip segments."
+                    : "Saved " + updated.size() + " skip segment(s) (" + keptCount + " kept slice(s)).");
+            modal.close();
+        });
+
+        HBox addRow = new HBox(8, startField, endField, typeBox, addBtn);
+        HBox.setHgrow(typeBox, Priority.ALWAYS);
+        HBox footer = new HBox(8, removeBtn, clearBtn, applyBtn);
+
+        VBox layout = new VBox(10, hint, segList, addRow, footer);
+        layout.setPadding(new Insets(16));
+        layout.setPrefWidth(460);
+
+        Scene scene = new Scene(layout);
+        var css = getClass().getResource("/io/github/taylan1477/massvideocutter/css/style.css");
+        if (css != null) {
+            scene.getStylesheets().add(css.toExternalForm());
+        }
+        modal.setScene(scene);
+        modal.showAndWait();
     }
 
     @FXML

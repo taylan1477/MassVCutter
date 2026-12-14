@@ -40,6 +40,7 @@
                <SeparatorMenuItem />
                <MenuItem fx:id="previewOutputMenuItem" mnemonicParsing="false" text="Preview Output..." onAction="#handlePreviewOutput" />
                <MenuItem fx:id="learnTemplateMenuItem" mnemonicParsing="false" text="Learn Template &amp; Apply to All" onAction="#handleLearnTemplate" />
+               <MenuItem fx:id="manageSegmentsMenuItem" mnemonicParsing="false" text="Manage Skip Segments (Cold Open/OP/ED)..." onAction="#handleManageSegments" />
                <SeparatorMenuItem />
                <MenuItem mnemonicParsing="false" text="Delete Selected" />
                <MenuItem mnemonicParsing="false" text="Clear All" />

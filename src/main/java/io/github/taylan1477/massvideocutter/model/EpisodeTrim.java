@@ -3,6 +3,8 @@ package io.github.taylan1477.massvideocutter.model;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.util.List;
+
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class EpisodeTrim {
     
@@ -14,6 +16,7 @@ public class EpisodeTrim {
     private Double introEnd;
     private Double outroStart;
     private Double outroEnd;
+    private List<SkipSegment> skipSegments;
 
     public EpisodeTrim() {
         // Jackson constructor
@@ -70,5 +73,13 @@ public class EpisodeTrim {
 
     public void setOutroEnd(Double outroEnd) {
         this.outroEnd = outroEnd;
+    }
+
+    public List<SkipSegment> getSkipSegments() {
+        return skipSegments;
+    }
+
+    public void setSkipSegments(List<SkipSegment> skipSegments) {
+        this.skipSegments = skipSegments;
     }
 }

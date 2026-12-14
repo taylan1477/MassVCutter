@@ -2,6 +2,7 @@ package io.github.taylan1477.trimdb.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -10,6 +11,8 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
+
+import java.util.List;
 
 @Data
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -39,6 +42,10 @@ public class EpisodeTrimDto {
 
     @PositiveOrZero(message = "outroEnd must be >= 0")
     private Double outroEnd;
+
+    @Valid
+    @Size(max = 20, message = "At most 20 skip segments per episode")
+    private List<SkipSegmentDto> skipSegments;
 
     @AssertTrue(message = "introEnd must be >= introStart")
     public boolean isIntroRangeValid() {

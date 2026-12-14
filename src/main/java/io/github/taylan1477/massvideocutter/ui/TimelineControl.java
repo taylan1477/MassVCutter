@@ -1,5 +1,6 @@
 package io.github.taylan1477.massvideocutter.ui;
 
+import io.github.taylan1477.massvideocutter.model.SkipSegment;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -49,6 +50,7 @@ public class TimelineControl extends Pane {
     private double zoomFactor = 1.0;
     private double viewStart = 0.0;
     private List<Image> thumbnails = new ArrayList<>();
+    private List<SkipSegment> skipSegments = List.of();
 
     // Constants
     private static final double PADDING = 15;
@@ -314,6 +316,25 @@ public class TimelineControl extends Pane {
             }
         }
 
+        // Draw multi-segment skip regions overlay (OP/ED/Recap)
+        if (skipSegments != null && !skipSegments.isEmpty() && duration.get() > 0) {
+            for (SkipSegment seg : skipSegments) {
+                if (seg == null || seg.end() <= seg.start()) continue;
+                double sx = clampTrackX(timeToX(seg.start()), trackWidth);
+                double ex = clampTrackX(timeToX(seg.end()), trackWidth);
+                double segW = ex - sx;
+                if (segW > 1.0) {
+                    gc.setFill(Color.rgb(220, 60, 60, 0.35));
+                    gc.fillRect(sx, 0, segW, waveformHeight);
+                    if (segW >= 20.0) {
+                        gc.setFill(Color.web("#FF8888"));
+                        gc.setFont(Font.font("Arial", FontWeight.BOLD, 9));
+                        gc.fillText(seg.type().name(), sx + 3, waveformHeight - 4);
+                    }
+                }
+            }
+        }
+
         // Draw START marker
         if (isTimeVisible(startMarker.get())) {
             drawMarker(gc, startX, waveformHeight, START_MARKER_COLOR, "S");
@@ -439,6 +460,11 @@ public class TimelineControl extends Pane {
 
     public void setThumbnails(List<Image> thumbnails) {
         this.thumbnails = thumbnails != null ? new ArrayList<>(thumbnails) : new ArrayList<>();
+        draw();
+    }
+
+    public void setSkipSegments(List<SkipSegment> segments) {
+        this.skipSegments = segments != null ? List.copyOf(segments) : List.of();
         draw();
     }
 

@@ -285,6 +285,9 @@ public class RecipeController {
             ep.setIntroEnd(dto.getIntroEnd());
             ep.setOutroStart(dto.getOutroStart());
             ep.setOutroEnd(dto.getOutroEnd());
+            if (dto.getSkipSegments() != null && !dto.getSkipSegments().isEmpty()) {
+                ep.setSkipSegmentsJson(objectMapper.writeValueAsString(dto.getSkipSegments()));
+            }
             episodes.add(ep);
         }
         return episodes;
@@ -299,6 +302,7 @@ public class RecipeController {
         ep.setIntroEnd(src.getIntroEnd());
         ep.setOutroStart(src.getOutroStart());
         ep.setOutroEnd(src.getOutroEnd());
+        ep.setSkipSegmentsJson(src.getSkipSegmentsJson());
         return ep;
     }
 }

@@ -1,0 +1,129 @@
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.taylan1477.massvideocutter.core.SegmentCalculator;
+import io.github.taylan1477.massvideocutter.core.SegmentCalculator.TimeRange;
+import io.github.taylan1477.massvideocutter.core.VolumeAnalyzer;
+import io.github.taylan1477.massvideocutter.core.ffmpeg.MultiSegmentCutter;
+import io.github.taylan1477.massvideocutter.model.EpisodeTrim;
+import io.github.taylan1477.massvideocutter.model.SkipSegment;
+import io.github.taylan1477.massvideocutter.model.SkipSegment.SegmentType;
+import org.junit.jupiter.api.Test;
+
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class MultiSegmentCutterTest {
+
+    @Test
+    void computeKeptRanges_preservesColdOpenMainAndPostCredits() {
+        List<SkipSegment> skips = List.of(
+                new SkipSegment(90.0, 180.0, SegmentType.OP),
+                new SkipSegment(1300.0, 1390.0, SegmentType.ED)
+        );
+
+        List<TimeRange> kept = SegmentCalculator.computeKeptRanges(1440.0, skips);
+
+        assertEquals(3, kept.size());
+        assertEquals(new TimeRange(0.0, 90.0), kept.get(0));
+        assertEquals(new TimeRange(180.0, 1300.0), kept.get(1));
+        assertEquals(new TimeRange(1390.0, 1440.0), kept.get(2));
+        assertEquals(180.0, SegmentCalculator.totalSkippedSeconds(1440.0, skips), 0.01);
+    }
+
+    @Test
+    void computeKeptRanges_mergesOverlappingAndAdjacentSkipSegments() {
+        List<SkipSegment> skips = List.of(
+                new SkipSegment(1300.0, 1389.9, SegmentType.ED),
+                new SkipSegment(1390.0, 1415.0, SegmentType.PREVIEW),
+                new SkipSegment(0.0, 40.0, SegmentType.RECAP),
+                new SkipSegment(35.0, 120.0, SegmentType.OP)
+        );
+
+        List<TimeRange> kept = SegmentCalculator.computeKeptRanges(1440.0, skips);
+
+        assertEquals(2, kept.size());
+        assertEquals(new TimeRange(120.0, 1300.0), kept.get(0));
+        assertEquals(new TimeRange(1415.0, 1440.0), kept.get(1));
+    }
+
+    @Test
+    void computeKeptRanges_singleOuterCutReturnsSingleRange() {
+        List<SkipSegment> skips = List.of(
+                new SkipSegment(0.0, 90.0, SegmentType.OP),
+                new SkipSegment(1320.0, 1440.0, SegmentType.ED)
+        );
+
+        List<TimeRange> kept = SegmentCalculator.computeKeptRanges(1440.0, skips);
+
+        assertEquals(1, kept.size());
+        assertEquals(90.0, kept.get(0).start(), 0.01);
+        assertEquals(1320.0, kept.get(0).end(), 0.01);
+    }
+
+    @Test
+    void fromIntroOutro_preservesColdOpenAndPostCreditsWhenPresent() {
+        VolumeAnalyzer.IntroOutroResult coldOpenResult =
+                new VolumeAnalyzer.IntroOutroResult(90.0, 180.0, 1300.0, 1390.0, 180.0, 1300.0, 1440.0);
+
+        List<SkipSegment> segments = SegmentCalculator.fromIntroOutro(coldOpenResult);
+        assertEquals(2, segments.size());
+        assertEquals(new SkipSegment(90.0, 180.0, SegmentType.OP), segments.get(0));
+        assertEquals(new SkipSegment(1300.0, 1390.0, SegmentType.ED), segments.get(1));
+
+        List<TimeRange> kept = SegmentCalculator.computeKeptRanges(1440.0, segments);
+        assertEquals(3, kept.size());
+    }
+
+    @Test
+    void buildSliceAndConcatCommands_followOpenaMontageBestPractices() {
+        List<String> sliceCmd = MultiSegmentCutter.buildSliceCommand(
+                "ffmpeg", "ep1.mkv", "part_0.mkv", 180.5, 1300.0);
+
+        int ssIdx = sliceCmd.indexOf("-ss");
+        int inputIdx = sliceCmd.indexOf("-i");
+        assertTrue(ssIdx > 0 && inputIdx > ssIdx, "-ss must precede -i");
+        assertEquals("180.500", sliceCmd.get(ssIdx + 1));
+        assertEquals("1119.500", sliceCmd.get(sliceCmd.indexOf("-t") + 1));
+        assertTrue(sliceCmd.contains("-c") && "copy".equals(sliceCmd.get(sliceCmd.indexOf("-c") + 1)));
+        assertTrue(sliceCmd.contains("-avoid_negative_ts")
+                && "make_zero".equals(sliceCmd.get(sliceCmd.indexOf("-avoid_negative_ts") + 1)));
+
+        List<String> concatCmd = MultiSegmentCutter.buildConcatCommand("ffmpeg", "concat.txt", "out.mkv");
+        assertTrue(concatCmd.contains("-f") && "concat".equals(concatCmd.get(concatCmd.indexOf("-f") + 1)));
+        assertTrue(concatCmd.contains("-safe") && "0".equals(concatCmd.get(concatCmd.indexOf("-safe") + 1)));
+        assertTrue(concatCmd.contains("-c") && "copy".equals(concatCmd.get(concatCmd.indexOf("-c") + 1)));
+
+        String listBody = MultiSegmentCutter.formatConcatListFile(
+                List.of(Path.of("C:\\tmp\\a's_part_0.mkv"), Path.of("C:\\tmp\\part_1.mkv")));
+        assertTrue(listBody.contains("file '"));
+        assertFalse(listBody.contains("\\a"));
+        assertTrue(listBody.contains("'\\''"));
+    }
+
+    @Test
+    void episodeTrimJsonRoundTrip_preservesOptionalSkipSegmentsAndRemainsV1Compatible() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+
+        // v1 episode without skipSegments omits field cleanly
+        EpisodeTrim v1 = new EpisodeTrim(1, 1440.0);
+        v1.setIntroEnd(90.0);
+        String v1Json = mapper.writeValueAsString(v1);
+        assertFalse(v1Json.contains("skipSegments"));
+
+        // v2 episode with skipSegments round-trips cleanly
+        EpisodeTrim v2 = new EpisodeTrim(2, 1440.0);
+        v2.setSkipSegments(List.of(
+                new SkipSegment(90.0, 180.0, SegmentType.OP),
+                new SkipSegment(1300.0, 1390.0, SegmentType.ED)
+        ));
+        String v2Json = mapper.writeValueAsString(v2);
+        EpisodeTrim decoded = mapper.readValue(v2Json, EpisodeTrim.class);
+
+        assertNotNull(decoded.getSkipSegments());
+        assertEquals(2, decoded.getSkipSegments().size());
+        assertEquals(SegmentType.OP, decoded.getSkipSegments().get(0).type());
+        assertEquals(90.0, decoded.getSkipSegments().get(0).start(), 0.01);
+        assertEquals(1390.0, decoded.getSkipSegments().get(1).end(), 0.01);
+    }
+}

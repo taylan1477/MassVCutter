@@ -5,7 +5,9 @@ import io.github.taylan1477.massvideocutter.core.ChapterDetector;
 import io.github.taylan1477.massvideocutter.core.HybridAutoDetector;
 import io.github.taylan1477.massvideocutter.core.ImageMatchStrategy;
 import io.github.taylan1477.massvideocutter.core.SceneDetector;
+import io.github.taylan1477.massvideocutter.core.SegmentCalculator;
 import io.github.taylan1477.massvideocutter.core.SubtitleDetector;
+import io.github.taylan1477.massvideocutter.core.TrimFacade;
 import io.github.taylan1477.massvideocutter.core.TrimMethod;
 import io.github.taylan1477.massvideocutter.core.TrimStrategy;
 import io.github.taylan1477.massvideocutter.core.VolumeAnalyzer;
@@ -13,6 +15,7 @@ import io.github.taylan1477.massvideocutter.core.metadata.AniSkipClient;
 import io.github.taylan1477.massvideocutter.core.trimdb.EpisodeMatcher;
 import io.github.taylan1477.massvideocutter.core.trimdb.TrimStateStore;
 import io.github.taylan1477.massvideocutter.model.ProcessState;
+import io.github.taylan1477.massvideocutter.model.SkipSegment;
 import io.github.taylan1477.massvideocutter.model.VideoItem;
 import io.github.taylan1477.massvideocutter.util.AppSettings;
 import io.github.taylan1477.massvideocutter.util.I18n;
@@ -528,6 +531,12 @@ public class BatchExecutionCoordinator {
         Task<Boolean> task = new Task<>() {
             @Override
             protected Boolean call() {
+                List<SkipSegment> skips = stateStore.getSkipSegments(file);
+                double effectiveDuration = totalDuration > 0 ? totalDuration : safeVideoDuration(file);
+                if (!skips.isEmpty() && effectiveDuration > 0
+                        && SegmentCalculator.computeKeptRanges(effectiveDuration, skips).size() >= 2) {
+                    return new TrimFacade().trimMultiSegment(input, output, effectiveDuration, skips);
+                }
                 return strategy.trim(input, output, start, end);
             }
         };
@@ -541,7 +550,13 @@ public class BatchExecutionCoordinator {
                 selectedVi.setState(ProcessState.SUCCESS);
                 selectedVi.setSelected(false);
                 infoLabel.setText("Trim successful!");
-                emitTelemetry(1, estimateSecondsSaved(file, start, end, totalDuration), currentMethod);
+                List<SkipSegment> skips = stateStore.getSkipSegments(file);
+                double effectiveDuration = totalDuration > 0 ? totalDuration : safeVideoDuration(file);
+                double savedSec = (!skips.isEmpty() && effectiveDuration > 0
+                        && SegmentCalculator.computeKeptRanges(effectiveDuration, skips).size() >= 2)
+                        ? SegmentCalculator.totalSkippedSeconds(effectiveDuration, skips)
+                        : estimateSecondsSaved(file, start, end, totalDuration);
+                emitTelemetry(1, savedSec, currentMethod);
             } else {
                 selectedVi.setState(ProcessState.ERROR);
                 selectedVi.setErrorMessage("Trim returned false");

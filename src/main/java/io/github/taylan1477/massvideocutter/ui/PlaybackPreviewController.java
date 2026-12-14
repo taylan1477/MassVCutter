@@ -396,6 +396,7 @@ public class PlaybackPreviewController {
                 startTimeLabel.setText("START: 00:00");
                 endTimeLabel.setText("END: " + formatTime(duration));
             }
+            timelineControl.setSkipSegments(stateStore.getSkipSegments(file));
         } finally {
             restoringMarkersSetter.accept(false);
         }
