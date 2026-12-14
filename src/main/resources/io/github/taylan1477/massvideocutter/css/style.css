@@ -823,3 +823,33 @@
     -fx-text-fill: #000000;
     -fx-font-weight: bold;
 }
+
+/* Smart Cut Toggle */
+.smart-cut-checkbox {
+    -fx-text-fill: #e0e0e0;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-padding: 5px 8px;
+    -fx-background-color: #252525;
+    -fx-border-color: #3a3a3a;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-cursor: hand;
+}
+.smart-cut-checkbox:selected {
+    -fx-border-color: #FFA500;
+    -fx-text-fill: #FFD580;
+    -fx-background-color: rgba(255, 165, 0, 0.12);
+}
+.smart-cut-checkbox .box {
+    -fx-background-color: #1a1a1a;
+    -fx-border-color: #666666;
+    -fx-border-radius: 3px;
+}
+.smart-cut-checkbox:selected .box {
+    -fx-background-color: #FFA500;
+    -fx-border-color: #FFA500;
+}
+.smart-cut-checkbox:selected .mark {
+    -fx-background-color: #000000;
+}

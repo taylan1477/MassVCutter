@@ -38,6 +38,7 @@ public class AppSettings {
     private String userEmail = "";
     private String language = "en";
     private String malClientId = "";
+    private boolean smartCutEnabled = false;
 
     private AppSettings() {}
 
@@ -100,7 +101,8 @@ public class AppSettings {
                     userDisplayName,
                     userEmail,
                     language,
-                    malClientId
+                    malClientId,
+                    smartCutEnabled
             );
             MAPPER.writeValue(configFile.toFile(), data);
             logger.info("Settings saved to: {}", configFile);
@@ -130,6 +132,7 @@ public class AppSettings {
                 setUserEmail(data.userEmail);
                 setLanguage(data.language);
                 setMalClientId(data.malClientId);
+                setSmartCutEnabled(data.smartCutEnabled);
             }
             logger.info("Settings loaded from: {}", configFile);
         } catch (IOException e) {
@@ -181,6 +184,9 @@ public class AppSettings {
     public String getMalClientId() { return malClientId != null ? malClientId : ""; }
     public void setMalClientId(String malClientId) { this.malClientId = malClientId != null ? malClientId.trim() : ""; }
 
+    public boolean isSmartCutEnabled() { return smartCutEnabled; }
+    public void setSmartCutEnabled(boolean smartCutEnabled) { this.smartCutEnabled = smartCutEnabled; }
+
     @JsonIgnoreProperties(ignoreUnknown = true)
     private static class SettingsData {
         public String outputDirectory = "";
@@ -192,12 +198,13 @@ public class AppSettings {
         public String userEmail = "";
         public String language = "en";
         public String malClientId = "";
+        public boolean smartCutEnabled = false;
 
         public SettingsData() {}
 
         SettingsData(String outputDirectory, String ffmpegPath, String lastOpenedDirectory,
                      String trimDbBaseUrl, String authToken, String userDisplayName, String userEmail,
-                     String language, String malClientId) {
+                     String language, String malClientId, boolean smartCutEnabled) {
             this.outputDirectory = outputDirectory;
             this.ffmpegPath = ffmpegPath;
             this.lastOpenedDirectory = lastOpenedDirectory;
@@ -207,6 +214,7 @@ public class AppSettings {
             this.userEmail = userEmail;
             this.language = language;
             this.malClientId = malClientId;
+            this.smartCutEnabled = smartCutEnabled;
         }
     }
 }

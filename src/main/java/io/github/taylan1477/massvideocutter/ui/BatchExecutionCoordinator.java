@@ -523,8 +523,9 @@ public class BatchExecutionCoordinator {
         String input = file.getAbsolutePath();
         String output = AppSettings.getInstance().getOutputPath(input);
 
+        boolean smartCut = AppSettings.getInstance().isSmartCutEnabled();
         progressBar.setProgress(-1);
-        infoLabel.setText("Processing...");
+        infoLabel.setText(smartCut ? "Smart Cut processing..." : "Processing...");
         selectedVi.setState(ProcessState.PROCESSING);
         fileListView.refresh();
 
@@ -549,7 +550,10 @@ public class BatchExecutionCoordinator {
             if (Boolean.TRUE.equals(task.getValue())) {
                 selectedVi.setState(ProcessState.SUCCESS);
                 selectedVi.setSelected(false);
-                infoLabel.setText("Trim successful!");
+                infoLabel.setText(smartCut ? "Smart Cut successful!" : "Trim successful!");
+                if (smartCut) {
+                    inspector.getItems().add("\u2713 " + file.getName() + " | [Smart Cut]");
+                }
                 List<SkipSegment> skips = stateStore.getSkipSegments(file);
                 double effectiveDuration = totalDuration > 0 ? totalDuration : safeVideoDuration(file);
                 double savedSec = (!skips.isEmpty() && effectiveDuration > 0
@@ -622,7 +626,9 @@ public class BatchExecutionCoordinator {
                     }
                     inspector.getItems().add(file.getName() + " -> done \u2713");
                     if (done >= files.size()) {
-                        infoLabel.setText("Batch trim complete!");
+                        infoLabel.setText(AppSettings.getInstance().isSmartCutEnabled()
+                                ? "Smart Cut batch complete!"
+                                : "Batch trim complete!");
                         emitTelemetry(done, perFileSaved * done, currentMethod);
                         TrayNotifier.notifyInfo(I18n.get("tray.batchCompleteTitle"), I18n.get("tray.batchCompleteBody"));
                     }

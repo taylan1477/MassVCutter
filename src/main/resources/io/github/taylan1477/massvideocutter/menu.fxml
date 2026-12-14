@@ -2,6 +2,7 @@
 
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
@@ -192,6 +193,7 @@
          <ListView fx:id="inspector" VBox.vgrow="ALWAYS" prefHeight="320.0" />
          
          <!-- Action Buttons -->
+         <CheckBox fx:id="chkSmartCut" text="Smart Cut" maxWidth="Infinity" onAction="#handleSmartCutToggle" styleClass="smart-cut-checkbox" />
          <Button fx:id="btnTrim" alignment="CENTER" mnemonicParsing="false" onAction="#handleTrim" maxWidth="Infinity" prefHeight="36" text="✂ TRIM" styleClass="action-button">
             <font>
                <Font size="13.0" />

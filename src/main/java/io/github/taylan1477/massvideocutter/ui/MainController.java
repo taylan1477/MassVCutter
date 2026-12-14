@@ -54,6 +54,7 @@ public class MainController {
     @FXML private MenuItem manageSegmentsMenuItem;
     @FXML private MenuItem fetchAniSkipMenuItem;
     @FXML private MenuItem loginMenuItem;
+    @FXML private CheckBox chkSmartCut;
     @FXML private ProgressBar progressBar;
     @FXML private MediaView mediaView;
     @FXML private ImageView framePreviewView;
@@ -180,6 +181,11 @@ public class MainController {
         fileListCoordinator.initialize();
         setupMethodSelector();
         refreshAccountMenuLabel();
+        if (chkSmartCut != null) {
+            chkSmartCut.setSelected(AppSettings.getInstance().isSmartCutEnabled());
+            chkSmartCut.setText(I18n.get("toggle.smartCut"));
+            chkSmartCut.setTooltip(new Tooltip(I18n.get("toggle.smartCutTooltip")));
+        }
         shortcutManager.attach(menuBar, new KeyboardShortcutManager.Actions(
                 this::handlePlayPause,
                 this::handleTrim,
@@ -574,6 +580,17 @@ public class MainController {
         }
         var window = menuBar != null && menuBar.getScene() != null ? menuBar.getScene().getWindow() : null;
         videoPreview.showPreviewModal(window, selectedVi.getFile(), start, end);
+    }
+
+    @FXML
+    private void handleSmartCutToggle() {
+        boolean enabled = chkSmartCut != null && chkSmartCut.isSelected();
+        AppSettings settings = AppSettings.getInstance();
+        settings.setSmartCutEnabled(enabled);
+        settings.save();
+        infoLabel.setText(enabled
+                ? "Smart Cut ON (frame-accurate boundary re-encode)"
+                : "Smart Cut OFF (fast lossless keyframe copy)");
     }
 
     @FXML
