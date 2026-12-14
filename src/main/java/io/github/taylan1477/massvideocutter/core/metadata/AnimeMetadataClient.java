@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Client for searching anime series metadata from AniList (GraphQL) and MyAnimeList (v2 REST API).
@@ -42,6 +43,7 @@ public class AnimeMetadataClient {
               Page(page: 1, perPage: $perPage) {
                 media(search: $search, type: ANIME) {
                   id
+                  idMal
                   title {
                     english
                     romaji
@@ -222,6 +224,23 @@ public class AnimeMetadataClient {
         return List.of();
     }
 
+    /**
+     * Resolves the MyAnimeList (MAL) ID for an anime title via AniList ({@code idMal})
+     * or MyAnimeList fallback.
+     *
+     * @param query series title to search
+     * @return first positive MAL ID found, or empty
+     */
+    public Optional<Long> resolveMalId(String query) {
+        List<SeriesMetadata> results = searchBest(query, 5);
+        for (SeriesMetadata entry : results) {
+            if (entry.malId() != null && entry.malId() > 0L) {
+                return Optional.of(entry.malId());
+            }
+        }
+        return Optional.empty();
+    }
+
     private boolean hasMalClientId() {
         return malClientId != null && !malClientId.isBlank();
     }
@@ -266,6 +285,9 @@ public class AnimeMetadataClient {
         if (id <= 0L) {
             return null;
         }
+        Long malId = media.hasNonNull("idMal") && media.get("idMal").asLong(0L) > 0L
+                ? media.get("idMal").asLong()
+                : null;
         JsonNode titleNode = media.path("title");
         String titleEnglish = nullableText(titleNode.path("english"));
         String titleRomaji = nullableText(titleNode.path("romaji"));
@@ -285,7 +307,8 @@ public class AnimeMetadataClient {
                 titleRomaji,
                 episodes,
                 description,
-                coverImageUrl
+                coverImageUrl,
+                malId
         );
     }
 

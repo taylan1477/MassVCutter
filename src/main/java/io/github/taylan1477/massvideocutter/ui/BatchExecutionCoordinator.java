@@ -8,6 +8,8 @@ import io.github.taylan1477.massvideocutter.core.SubtitleDetector;
 import io.github.taylan1477.massvideocutter.core.TrimMethod;
 import io.github.taylan1477.massvideocutter.core.TrimStrategy;
 import io.github.taylan1477.massvideocutter.core.VolumeAnalyzer;
+import io.github.taylan1477.massvideocutter.core.metadata.AniSkipClient;
+import io.github.taylan1477.massvideocutter.core.trimdb.EpisodeMatcher;
 import io.github.taylan1477.massvideocutter.core.trimdb.TrimStateStore;
 import io.github.taylan1477.massvideocutter.model.ProcessState;
 import io.github.taylan1477.massvideocutter.model.VideoItem;
@@ -309,6 +311,102 @@ public class BatchExecutionCoordinator {
         });
 
         Thread worker = new Thread(task, "template-learn-batch");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    public void runAniSkipFetch(
+            String seriesOrMalId,
+            Consumer<VolumeAnalyzer.IntroOutroResult> onSelectedDetected) {
+        if (seriesOrMalId == null || seriesOrMalId.isBlank()) {
+            infoLabel.setText("Enter an anime title or MAL ID for AniSkip.");
+            return;
+        }
+        List<File> files = fileListView.getItems().stream()
+                .map(VideoItem::getFile)
+                .collect(Collectors.toList());
+        if (files.isEmpty()) {
+            infoLabel.setText("Add videos first!");
+            return;
+        }
+
+        String trimmedQuery = seriesOrMalId.trim();
+        infoLabel.setText("Resolving AniSkip times for '" + trimmedQuery + "'...");
+        progressBar.setProgress(ProgressBar.INDETERMINATE_PROGRESS);
+
+        Map<File, VolumeAnalyzer.IntroOutroResult> results = new ConcurrentHashMap<>();
+        AniSkipClient aniSkipClient = new AniSkipClient();
+
+        Task<Long> task = new Task<>() {
+            @Override
+            protected Long call() {
+                Optional<Long> malIdOpt = aniSkipClient.resolveMalIdCached(trimmedQuery);
+                if (malIdOpt.isEmpty()) {
+                    return null;
+                }
+                long malId = malIdOpt.get();
+                String matchLabel = trimmedQuery.matches("^\\d+$") ? "" : trimmedQuery;
+
+                for (int i = 0; i < files.size(); i++) {
+                    File file = files.get(i);
+                    final int index = i;
+                    Platform.runLater(() ->
+                            infoLabel.setText("AniSkip (" + (index + 1) + "/" + files.size() + "): " + file.getName()));
+
+                    int episode = EpisodeMatcher.extractEpisodeNumber(file.getName(), matchLabel);
+                    if (episode <= 0) {
+                        Platform.runLater(() -> inspector.getItems().add("\u2717 " + file.getName() + " | [AniSkip] Episode # not found"));
+                    } else {
+                        double duration = safeVideoDuration(file);
+                        List<AniSkipClient.SkipInterval> intervals = aniSkipClient.fetchSkipTimes(malId, episode, duration);
+                        Optional<VolumeAnalyzer.IntroOutroResult> converted = AniSkipClient.toIntroOutroResult(intervals, duration);
+                        if (converted.isPresent()) {
+                            VolumeAnalyzer.IntroOutroResult r = converted.get();
+                            results.put(file, r);
+                            final String logEntry = String.format("\u2713 %s | [AniSkip] Ep %d | %ss - %ss",
+                                    file.getName().substring(0, Math.min(20, file.getName().length())),
+                                    episode,
+                                    PlaybackPreviewController.formatTime(r.recommendedTrimStart),
+                                    PlaybackPreviewController.formatTime(r.recommendedTrimEnd));
+                            Platform.runLater(() -> inspector.getItems().add(logEntry));
+                        } else {
+                            Platform.runLater(() -> inspector.getItems().add("\u2717 " + file.getName() + " | [AniSkip] No data for Ep " + episode));
+                        }
+                    }
+
+                    final double progress = (double) (i + 1) / files.size();
+                    Platform.runLater(() -> progressBar.setProgress(progress));
+                }
+                return malId;
+            }
+        };
+
+        task.setOnSucceeded(e -> {
+            progressBar.setProgress(1.0);
+            Long resolvedMalId = task.getValue();
+            if (resolvedMalId == null) {
+                infoLabel.setText("AniSkip: Could not resolve MAL ID for '" + trimmedQuery + "'");
+                return;
+            }
+            infoLabel.setText("AniSkip complete (MAL #" + resolvedMalId + "): " + results.size() + "/" + files.size() + " episode(s) matched");
+            if (!results.isEmpty()) {
+                stateStore.replaceAll(results);
+                VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
+                if (selectedVi != null && results.containsKey(selectedVi.getFile())) {
+                    onSelectedDetected.accept(results.get(selectedVi.getFile()));
+                }
+                if (autoSubmitPromptConsumer != null) {
+                    autoSubmitPromptConsumer.accept(results.size());
+                }
+            }
+        });
+
+        task.setOnFailed(e -> {
+            progressBar.setProgress(0);
+            infoLabel.setText("AniSkip fetch failed: " + task.getException().getMessage());
+        });
+
+        Thread worker = new Thread(task, "aniskip-fetch");
         worker.setDaemon(true);
         worker.start();
     }

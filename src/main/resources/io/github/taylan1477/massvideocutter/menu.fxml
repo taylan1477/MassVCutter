@@ -48,6 +48,7 @@
             </Menu>
             <Menu mnemonicParsing="false" text="TrimDB">
                <MenuItem mnemonicParsing="false" text="Browse TrimDB..." onAction="#handleBrowseTrimDb" />
+               <MenuItem fx:id="fetchAniSkipMenuItem" mnemonicParsing="false" text="Fetch OP/ED from AniSkip..." onAction="#handleFetchAniSkip" />
                <MenuItem fx:id="loginMenuItem" mnemonicParsing="false" text="Account / Sign In..." onAction="#handleLoginDialog" />
             </Menu>
             <Menu mnemonicParsing="false" text="Help">

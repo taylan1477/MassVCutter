@@ -1,6 +1,7 @@
 package io.github.taylan1477.massvideocutter.ui;
 
 import io.github.taylan1477.massvideocutter.core.*;
+import io.github.taylan1477.massvideocutter.core.metadata.AniSkipClient;
 import io.github.taylan1477.massvideocutter.core.trimdb.MarkerUndoManager;
 import io.github.taylan1477.massvideocutter.core.trimdb.TrimDbApiClient;
 import io.github.taylan1477.massvideocutter.core.trimdb.TrimStateStore;
@@ -35,6 +36,7 @@ public class MainController {
     @FXML private MenuItem redoMenuItem;
     @FXML private MenuItem previewOutputMenuItem;
     @FXML private MenuItem learnTemplateMenuItem;
+    @FXML private MenuItem fetchAniSkipMenuItem;
     @FXML private MenuItem loginMenuItem;
     @FXML private ProgressBar progressBar;
     @FXML private MediaView mediaView;
@@ -500,6 +502,27 @@ public class MainController {
     @FXML
     private void handleBrowseTrimDb() {
         recipeDialogCoordinator.openBrowseTrimDb(menuBar.getScene().getWindow(), method -> this.currentMethod = method);
+    }
+
+    @FXML
+    private void handleFetchAniSkip() {
+        if (fileListView.getItems().isEmpty()) {
+            infoLabel.setText("Add videos first!");
+            return;
+        }
+        VideoItem refItem = fileListView.getSelectionModel().getSelectedItem();
+        if (refItem == null) {
+            refItem = fileListView.getItems().get(0);
+        }
+        String inferredSeries = AniSkipClient.inferSeriesNameFromFilename(refItem.getName());
+        TextInputDialog dialog = new TextInputDialog(inferredSeries);
+        dialog.setTitle("Fetch OP/ED from AniSkip");
+        dialog.setHeaderText("Enter Anime Title or MyAnimeList (MAL) ID");
+        dialog.setContentText("Series / MAL ID:");
+        dialog.showAndWait()
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .ifPresent(query -> batchCoordinator.runAniSkipFetch(query, previewController::applyDetectionResult));
     }
 
     @FXML
