@@ -6,10 +6,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -32,7 +33,7 @@ class BatchProcessFacadeTest {
         File file2 = new File("test2.mp4");
         List<File> files = List.of(file1, file2);
 
-        List<String> callbackLogs = new ArrayList<>();
+        List<String> callbackLogs = new CopyOnWriteArrayList<>();
         CountDownLatch latch = new CountDownLatch(files.size());
 
         // Act
@@ -46,7 +47,7 @@ class BatchProcessFacadeTest {
         assertTrue(completed, "All tasks should complete in time");
 
         // Assert
-        assertEquals(2, fakeTrimFacade.callCount);
+        assertEquals(2, fakeTrimFacade.callCount.get());
 
         List<String> expectedLogs = List.of("test1.mp4-true", "test2.mp4-true");
         assertTrue(callbackLogs.containsAll(expectedLogs), "All callback results should be received");
@@ -55,11 +56,11 @@ class BatchProcessFacadeTest {
     // --- Fake TrimFacade ---
     static class FakeTrimFacade extends TrimFacade {
 
-        int callCount = 0;
+        final AtomicInteger callCount = new AtomicInteger(0);
 
         @Override
         public boolean trimVideo(String inputPath, String outputPath, double startTime, double endTime) {
-            callCount++;
+            callCount.incrementAndGet();
             return true;
         }
     }

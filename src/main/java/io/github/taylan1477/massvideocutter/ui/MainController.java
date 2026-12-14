@@ -189,15 +189,14 @@ public class MainController {
         if (chkSmartCut != null) {
             chkSmartCut.setSelected(AppSettings.getInstance().isSmartCutEnabled());
             chkSmartCut.setText(I18n.get("toggle.smartCut"));
+        }
+        if (smartCutInfoIcon != null) {
             Tooltip smartCutTip = new Tooltip(I18n.get("toggle.smartCutTooltip"));
             smartCutTip.setWrapText(true);
             smartCutTip.setMaxWidth(280);
             smartCutTip.setShowDelay(javafx.util.Duration.millis(150));
             smartCutTip.setShowDuration(javafx.util.Duration.seconds(20));
-            chkSmartCut.setTooltip(smartCutTip);
-            if (smartCutInfoIcon != null) {
-                smartCutInfoIcon.setTooltip(smartCutTip);
-            }
+            smartCutInfoIcon.setTooltip(smartCutTip);
         }
         shortcutManager.attach(menuBar, new KeyboardShortcutManager.Actions(
                 this::handlePlayPause,
