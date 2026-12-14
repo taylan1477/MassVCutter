@@ -883,3 +883,19 @@
 .main-split-pane > .split-pane-divider:hover {
     -fx-background-color: #FFA500;
 }
+
+/* Trim Method Highlight Card */
+.method-card {
+    -fx-background-color: #222222;
+    -fx-border-color: #383838;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+}
+.method-combo {
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+.method-hint-label {
+    -fx-text-fill: #aaaaaa;
+    -fx-font-size: 11px;
+}

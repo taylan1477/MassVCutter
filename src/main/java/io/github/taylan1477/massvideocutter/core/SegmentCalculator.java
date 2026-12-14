@@ -24,6 +24,45 @@ public final class SegmentCalculator {
 
     private SegmentCalculator() {}
 
+    /**
+     * Normalizes leading {@code <= 5s} black/silent dead zones before an OP segment
+     * to {@code 0.0} and trailing {@code <= 5s} tails after an ED segment to {@code totalDuration}.
+     */
+    public static List<SkipSegment> normalizeDeadZones(double totalDuration, List<SkipSegment> skipSegments) {
+        if (!Double.isFinite(totalDuration) || totalDuration <= 0.0 || skipSegments == null || skipSegments.isEmpty()) {
+            return List.of();
+        }
+        List<SkipSegment> cleaned = new ArrayList<>();
+        for (SkipSegment seg : skipSegments) {
+            if (seg == null || !Double.isFinite(seg.start()) || !Double.isFinite(seg.end())) {
+                continue;
+            }
+            double s = Math.max(0.0, Math.min(totalDuration, seg.start()));
+            double e = Math.max(0.0, Math.min(totalDuration, seg.end()));
+            if (e > s) {
+                cleaned.add(new SkipSegment(s, e, seg.type()));
+            }
+        }
+        if (cleaned.isEmpty()) {
+            return List.of();
+        }
+        cleaned.sort(Comparator.comparingDouble(SkipSegment::start).thenComparingDouble(SkipSegment::end));
+
+        SkipSegment first = cleaned.get(0);
+        if (first.type() == SkipSegment.SegmentType.OP && first.start() > 0.0 && first.start() <= MIN_PRESERVE_EDGE_SEC) {
+            cleaned.set(0, new SkipSegment(0.0, first.end(), first.type()));
+        }
+
+        int lastIdx = cleaned.size() - 1;
+        SkipSegment last = cleaned.get(lastIdx);
+        double trailingGap = totalDuration - last.end();
+        if (last.type() == SkipSegment.SegmentType.ED && trailingGap > 0.0 && trailingGap <= MIN_PRESERVE_EDGE_SEC) {
+            cleaned.set(lastIdx, new SkipSegment(last.start(), totalDuration, last.type()));
+        }
+
+        return List.copyOf(cleaned);
+    }
+
     public static List<TimeRange> computeKeptRanges(double totalDuration, List<SkipSegment> skipSegments) {
         if (!Double.isFinite(totalDuration) || totalDuration <= 0.0) {
             return List.of();
@@ -32,20 +71,14 @@ public final class SegmentCalculator {
             return List.of(new TimeRange(0.0, totalDuration));
         }
 
-        List<TimeRange> validSkips = new ArrayList<>();
-        for (SkipSegment seg : skipSegments) {
-            if (seg == null || !Double.isFinite(seg.start()) || !Double.isFinite(seg.end())) {
-                continue;
-            }
-            double s = Math.max(0.0, Math.min(totalDuration, seg.start()));
-            double e = Math.max(0.0, Math.min(totalDuration, seg.end()));
-            if (e > s) {
-                validSkips.add(new TimeRange(s, e));
-            }
+        List<SkipSegment> normalized = normalizeDeadZones(totalDuration, skipSegments);
+        if (normalized.isEmpty()) {
+            return List.of(new TimeRange(0.0, totalDuration));
         }
 
-        if (validSkips.isEmpty()) {
-            return List.of(new TimeRange(0.0, totalDuration));
+        List<TimeRange> validSkips = new ArrayList<>(normalized.size());
+        for (SkipSegment seg : normalized) {
+            validSkips.add(new TimeRange(seg.start(), seg.end()));
         }
 
         validSkips.sort(Comparator.comparingDouble(TimeRange::start).thenComparingDouble(TimeRange::end));
@@ -87,7 +120,7 @@ public final class SegmentCalculator {
 
         if (result.introEnd > result.introStart && result.introEnd > 0.0) {
             double introStart = Math.max(0.0, result.introStart);
-            double effectiveIntroStart = introStart >= MIN_PRESERVE_EDGE_SEC ? introStart : 0.0;
+            double effectiveIntroStart = introStart > MIN_PRESERVE_EDGE_SEC ? introStart : 0.0;
             double introEnd = Math.min(total, result.introEnd);
             if (introEnd > effectiveIntroStart) {
                 segments.add(new SkipSegment(effectiveIntroStart, introEnd, SkipSegment.SegmentType.OP));
@@ -97,7 +130,7 @@ public final class SegmentCalculator {
         if (result.outroStart > 0.0 && result.outroEnd > result.outroStart) {
             double outroStart = Math.max(0.0, Math.min(total, result.outroStart));
             double outroEnd = Math.min(total, result.outroEnd);
-            double effectiveOutroEnd = (total - outroEnd) >= MIN_PRESERVE_EDGE_SEC ? outroEnd : total;
+            double effectiveOutroEnd = (total - outroEnd) > MIN_PRESERVE_EDGE_SEC ? outroEnd : total;
             if (effectiveOutroEnd > outroStart) {
                 segments.add(new SkipSegment(outroStart, effectiveOutroEnd, SkipSegment.SegmentType.ED));
             }

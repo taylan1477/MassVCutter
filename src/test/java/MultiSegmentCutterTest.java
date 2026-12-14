@@ -141,4 +141,32 @@ class MultiSegmentCutterTest {
         assertTrue(Double.isNaN(SegmentCalculator.parseTimestamp("")));
         assertTrue(Double.isNaN(SegmentCalculator.parseTimestamp("1:2:3:4")));
     }
+
+    @Test
+    void normalizeDeadZones_absorbsShortLeadingDeadZoneBeforeOpAndPreservesRealColdOpen() {
+        List<SkipSegment> threeSecLead = List.of(new SkipSegment(3.0, 90.0, SegmentType.OP));
+        List<SkipSegment> normalized3 = SegmentCalculator.normalizeDeadZones(1440.0, threeSecLead);
+        assertEquals(0.0, normalized3.get(0).start(), 0.001);
+        List<TimeRange> kept3 = SegmentCalculator.computeKeptRanges(1440.0, threeSecLead);
+        assertEquals(List.of(new TimeRange(90.0, 1440.0)), kept3);
+
+        List<SkipSegment> exact5SecLead = List.of(new SkipSegment(5.0, 90.0, SegmentType.OP));
+        assertEquals(0.0, SegmentCalculator.normalizeDeadZones(1440.0, exact5SecLead).get(0).start(), 0.001);
+
+        List<SkipSegment> realColdOpen = List.of(new SkipSegment(12.0, 102.0, SegmentType.OP));
+        List<TimeRange> keptColdOpen = SegmentCalculator.computeKeptRanges(1440.0, realColdOpen);
+        assertEquals(List.of(new TimeRange(0.0, 12.0), new TimeRange(102.0, 1440.0)), keptColdOpen);
+
+        VolumeAnalyzer.IntroOutroResult fiveSecOp =
+                new VolumeAnalyzer.IntroOutroResult(5.0, 90.0, 1300.0, 1436.0, 90.0, 1300.0, 1440.0);
+        List<SkipSegment> from5 = SegmentCalculator.fromIntroOutro(fiveSecOp);
+        assertEquals(0.0, from5.get(0).start(), 0.001);
+        assertEquals(1440.0, from5.get(1).end(), 0.001);
+
+        VolumeAnalyzer.IntroOutroResult sixSecOp =
+                new VolumeAnalyzer.IntroOutroResult(6.0, 90.0, 1300.0, 1434.0, 90.0, 1300.0, 1440.0);
+        List<SkipSegment> from6 = SegmentCalculator.fromIntroOutro(sixSecOp);
+        assertEquals(6.0, from6.get(0).start(), 0.001);
+        assertEquals(1434.0, from6.get(1).end(), 0.001);
+    }
 }

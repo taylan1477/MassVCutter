@@ -75,6 +75,7 @@ public class MainController {
     @FXML private Label endTimeLabel;
     @FXML private Button btnPlayPause;
     @FXML private ComboBox<TrimMethod> methodComboBox;
+    @FXML private Label methodHintLabel;
     @FXML private Button btnRunMethod;
 
     private final TrimStateStore trimStateStore = new TrimStateStore();
@@ -351,6 +352,24 @@ public class MainController {
         if (btnRunMethod != null) {
             btnRunMethod.setDisable(method == TrimMethod.MANUAL);
         }
+        if (methodHintLabel != null) {
+            methodHintLabel.setText(getMethodHintText(method));
+        }
+    }
+
+    private static String getMethodHintText(TrimMethod method) {
+        if (method == null) {
+            return "";
+        }
+        return switch (method) {
+            case MANUAL -> "Drag START/END markers on timeline";
+            case HYBRID_AUTO -> "Waterfall: Chapter -> TrimDB -> AniSkip -> Sub -> Audio";
+            case AUDIO_ANALYZER -> "Detects OP/ED from audio volume peaks";
+            case SCENE_DETECTOR -> "Detects OP/ED via scene transitions";
+            case SUBTITLE_DETECTOR -> "Finds OP/ED timing from subtitle tracks";
+            case CHAPTER_DETECTOR -> "Instant lookup from MKV chapter markers";
+            case IMAGE_MATCH -> "Matches INTRO/OUTRO reference frames";
+        };
     }
 
     @FXML

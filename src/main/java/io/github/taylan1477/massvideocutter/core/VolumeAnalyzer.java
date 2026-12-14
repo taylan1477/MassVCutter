@@ -267,17 +267,20 @@ public class VolumeAnalyzer {
             }
         }
 
-        // Calculate trim points
+        // Calculate trim points (absorb <= 5s leading silent/black dead zones into OP)
+        double normalizedIntroStart = (intro != null && intro.startSecond <= SegmentCalculator.MIN_PRESERVE_EDGE_SEC)
+                ? 0.0
+                : (intro != null ? intro.startSecond : -1);
         double trimStart = intro != null ? intro.endSecond + 2 : 0;
         double trimEnd = outro != null ? outro.startSecond - 2 : videoDuration;
 
         logger.info("=== RESULT for {} ===", fileName);
-        logger.info("INTRO: {}", intro != null ? intro.startSecond + "s-" + intro.endSecond + "s" : "N/A");
+        logger.info("INTRO: {}", intro != null ? normalizedIntroStart + "s-" + intro.endSecond + "s" : "N/A");
         logger.info("OUTRO: {}", outro != null ? outro.startSecond + "s-" + outro.endSecond + "s" : "N/A");
         logger.info("TRIM: {:.0f}s - {:.0f}s", trimStart, trimEnd);
 
         return new IntroOutroResult(
-                intro != null ? intro.startSecond : -1,
+                normalizedIntroStart,
                 intro != null ? intro.endSecond : -1,
                 outro != null ? outro.startSecond : -1,
                 outro != null ? outro.endSecond : -1,

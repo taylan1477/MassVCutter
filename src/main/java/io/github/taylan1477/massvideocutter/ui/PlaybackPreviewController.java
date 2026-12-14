@@ -187,6 +187,7 @@ public class PlaybackPreviewController {
         try {
             timelineControl.setStartMarker(result.recommendedTrimStart);
             timelineControl.setEndMarker(result.recommendedTrimEnd);
+            timelineControl.setSkipSegments(io.github.taylan1477.massvideocutter.core.SegmentCalculator.fromIntroOutro(result));
             startTimeLabel.setText("START: " + formatTime(result.recommendedTrimStart));
             endTimeLabel.setText("END: " + formatTime(result.recommendedTrimEnd));
 

@@ -81,16 +81,15 @@
                </font>
             </Button>
 
-            <Label text="TRIM METHOD" styleClass="section-label">
-               <VBox.margin>
-                  <Insets top="2.0" />
-               </VBox.margin>
-            </Label>
-
-            <HBox alignment="CENTER_LEFT" spacing="6.0">
-               <ComboBox fx:id="methodComboBox" HBox.hgrow="ALWAYS" maxWidth="Infinity" prefHeight="30.0" onAction="#handleMethodChange" />
-               <Button fx:id="btnRunMethod" mnemonicParsing="false" onAction="#handleRunMethod" prefWidth="34.0" prefHeight="30.0" text="&#8635;" styleClass="action-button-secondary" />
-            </HBox>
+            <VBox spacing="7.0" styleClass="method-card">
+               <padding>
+                  <Insets top="10" right="10" bottom="10" left="10" />
+               </padding>
+               <Label text="TRIM METHOD" styleClass="section-label" />
+               <ComboBox fx:id="methodComboBox" maxWidth="Infinity" prefHeight="36.0" styleClass="method-combo" onAction="#handleMethodChange" />
+               <Label fx:id="methodHintLabel" wrapText="true" maxWidth="Infinity" styleClass="method-hint-label" />
+               <Button fx:id="btnRunMethod" mnemonicParsing="false" onAction="#handleRunMethod" maxWidth="Infinity" prefHeight="32.0" text="&#8635; Run Detection" styleClass="action-button-secondary" />
+            </VBox>
          </VBox>
 
          <!-- CENTER: Video + Timeline + Transport Controls (Contextual Reference Images) -->
@@ -173,16 +172,18 @@
                <Label fx:id="smartCutInfoIcon" text="&#9432;" styleClass="info-icon-badge" />
             </HBox>
 
-            <Button fx:id="btnTrim" alignment="CENTER" mnemonicParsing="false" onAction="#handleTrim" maxWidth="Infinity" prefHeight="36" text="✂ TRIM" styleClass="action-button">
-               <font>
-                  <Font size="13.0" />
-               </font>
-            </Button>
-            <Button fx:id="btnTrimAll" alignment="CENTER" mnemonicParsing="false" onAction="#handleBatchTrim" maxWidth="Infinity" prefHeight="30" text="✂ TRIM ALL" styleClass="action-button-secondary">
-               <font>
-                  <Font size="11.0" />
-               </font>
-            </Button>
+            <HBox spacing="8.0" maxWidth="Infinity">
+               <Button fx:id="btnTrim" alignment="CENTER" mnemonicParsing="false" onAction="#handleTrim" HBox.hgrow="ALWAYS" maxWidth="Infinity" prefHeight="38" text="✂ TRIM" styleClass="action-button">
+                  <font>
+                     <Font size="13.0" />
+                  </font>
+               </Button>
+               <Button fx:id="btnTrimAll" alignment="CENTER" mnemonicParsing="false" onAction="#handleBatchTrim" HBox.hgrow="ALWAYS" maxWidth="Infinity" prefHeight="38" text="✂ TRIM ALL" styleClass="action-button-secondary">
+                  <font>
+                     <Font size="12.0" />
+                  </font>
+               </Button>
+            </HBox>
          </VBox>
       </SplitPane>
    </center>
