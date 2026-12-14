@@ -13,8 +13,6 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
-import javafx.scene.control.ToggleButton;
-import javafx.scene.control.ToggleGroup;
 import javafx.stage.FileChooser;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
@@ -41,8 +39,6 @@ public class RecipeDialogCoordinator {
     private final ListView<String> inspector;
     private final Label infoLabel;
     private final TimelineControl timelineControl;
-    private final ToggleGroup methodGroup;
-    private final ToggleButton btnAudio;
     private final TrimStateStore stateStore;
     private final PlaybackPreviewController previewController;
     private final RecipeApplicationService recipeApplicationService;
@@ -54,11 +50,9 @@ public class RecipeDialogCoordinator {
             ListView<String> inspector,
             Label infoLabel,
             TimelineControl timelineControl,
-            ToggleGroup methodGroup,
-            ToggleButton btnAudio,
             TrimStateStore stateStore,
             PlaybackPreviewController previewController) {
-        this(fileListView, inspector, infoLabel, timelineControl, methodGroup, btnAudio,
+        this(fileListView, inspector, infoLabel, timelineControl,
                 stateStore, previewController, new RecipeApplicationService());
     }
 
@@ -67,8 +61,6 @@ public class RecipeDialogCoordinator {
             ListView<String> inspector,
             Label infoLabel,
             TimelineControl timelineControl,
-            ToggleGroup methodGroup,
-            ToggleButton btnAudio,
             TrimStateStore stateStore,
             PlaybackPreviewController previewController,
             RecipeApplicationService recipeApplicationService) {
@@ -76,8 +68,6 @@ public class RecipeDialogCoordinator {
         this.inspector = inspector;
         this.infoLabel = infoLabel;
         this.timelineControl = timelineControl;
-        this.methodGroup = methodGroup;
-        this.btnAudio = btnAudio;
         this.stateStore = stateStore;
         this.previewController = previewController;
         this.recipeApplicationService = recipeApplicationService;
@@ -245,6 +235,5 @@ public class RecipeDialogCoordinator {
 
         infoLabel.setText(String.format("%s: Matched %d/%d files.", prefix, summary.matchedCount(), summary.totalFiles()));
         methodUpdater.accept(TrimMethod.AUDIO_ANALYZER);
-        methodGroup.selectToggle(btnAudio);
     }
 }

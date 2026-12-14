@@ -169,3 +169,13 @@ JavaFX `MediaPlayer` lacks native support for MKV, 10-bit HEVC (H.265), AV1, Opu
 - **Definition of Done (`v3.0.0`):**
   - Native playback opens 10-bit HEVC/MKV + styled ASS anime episodes in `<300 ms` with zero temporary preview remux files.
   - Full feature parity with `v2.0.0` (Multi-Segment Cut, Smart Cut, Hybrid Waterfall, TrimDB OAuth2 sync, Profiles/Leaderboards, Headless CLI) verified across automated tests and packaged in `~20 MB` cross-platform builds.
+
+---
+
+## Optional Visual Polish Backlog — Modern Dark Studio UI Refresh (Option 1)
+
+*(Deferred after keeping existing orange/black styling + `SplitPane` layout cleanup in `v1.4.0`.)*
+
+- **Neutral Dark Studio Palette Hierarchy:** Transition surfaces from flat `#1a1a1a` + bright orange saturation everywhere to deeper neutral NLE layers (`#0F1115` canvas, `#161920` panels, subtle `1px` dividers), removing heavy button drop shadows/glows and reserving warm amber (`#F59E0B`) strictly for the primary **`TRIM`** CTA, active tab/selection, and timeline cut markers.
+- **Vector Icon System (`SVGPath`):** Replace OS emoji glyphs (`✋`, `✨`, `🔊`, `🎬`, `💬`, `📑`, `🖼`, `✂`) across menus, buttons, and method badges with crisp monochrome JavaFX `SVGPath` icons.
+- **Dark Dashed Reference Dropzones:** Replace the legacy light-gray placeholder PNGs (`defintro.png`, `defoutro.png`) with compact dark dashed-border dropzone cards styled to match the studio canvas in `Image` mode.

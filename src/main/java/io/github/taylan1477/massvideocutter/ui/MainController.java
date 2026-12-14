@@ -61,23 +61,21 @@ public class MainController {
     @FXML private CheckBox chkSmartCut;
     @FXML private Label smartCutInfoIcon;
     @FXML private ProgressBar progressBar;
+    @FXML private SplitPane mainSplitPane;
+    @FXML private StackPane videoPane;
     @FXML private MediaView mediaView;
     @FXML private ImageView framePreviewView;
+    @FXML private VBox introImageBox;
     @FXML private ImageView introImage;
+    @FXML private VBox outroImageBox;
     @FXML private ImageView outroImage;
     @FXML private StackPane timelineContainer;
     @FXML private Label startTimeLabel;
     @FXML private Label currentTimeLabel;
     @FXML private Label endTimeLabel;
     @FXML private Button btnPlayPause;
-    @FXML private ToggleButton btnManual;
-    @FXML private ToggleButton btnAutoDetect;
-    @FXML private ToggleButton btnAudio;
-    @FXML private ToggleButton btnScene;
-    @FXML private ToggleButton btnSubtitle;
-    @FXML private ToggleButton btnChapter;
-    @FXML private ToggleButton btnImageMatch;
-    @FXML private ToggleGroup methodGroup;
+    @FXML private ComboBox<TrimMethod> methodComboBox;
+    @FXML private Button btnRunMethod;
 
     private final TrimStateStore trimStateStore = new TrimStateStore();
     private final MarkerUndoManager markerUndoManager = new MarkerUndoManager();
@@ -93,6 +91,7 @@ public class MainController {
     private Map<TrimMethod, TrimStrategy> strategies;
     private TrimMethod currentMethod = TrimMethod.MANUAL;
     private boolean isRestoringMarkers = false;
+    private boolean suppressMethodAction = false;
     private File lastTrackedMarkerFile;
     private double lastTrackedStart;
     private double lastTrackedEnd;
@@ -144,11 +143,16 @@ public class MainController {
                 inspector,
                 infoLabel,
                 timelineControl,
-                methodGroup,
-                btnAudio,
                 trimStateStore,
                 previewController
         );
+
+        if (videoPane != null) {
+            mediaView.fitWidthProperty().bind(videoPane.widthProperty());
+            mediaView.fitHeightProperty().bind(videoPane.heightProperty());
+            framePreviewView.fitWidthProperty().bind(videoPane.widthProperty());
+            framePreviewView.fitHeightProperty().bind(videoPane.heightProperty());
+        }
 
         fileListCoordinator = new FileListCoordinator(
                 fileListView,
@@ -273,58 +277,132 @@ public class MainController {
     }
 
     private void setupMethodSelector() {
-        btnManual.setSelected(true);
-        updateUIForMethod(TrimMethod.MANUAL);
+        if (methodComboBox != null) {
+            methodComboBox.getItems().setAll(
+                    TrimMethod.MANUAL,
+                    TrimMethod.HYBRID_AUTO,
+                    TrimMethod.AUDIO_ANALYZER,
+                    TrimMethod.SCENE_DETECTOR,
+                    TrimMethod.SUBTITLE_DETECTOR,
+                    TrimMethod.CHAPTER_DETECTOR,
+                    TrimMethod.IMAGE_MATCH
+            );
+            methodComboBox.setCellFactory(lv -> createMethodCell());
+            methodComboBox.setButtonCell(createMethodCell());
+        }
+        if (btnRunMethod != null) {
+            btnRunMethod.setTooltip(new Tooltip("Re-run selected detection method"));
+        }
+        selectMethodSilently(TrimMethod.MANUAL);
+    }
+
+    private ListCell<TrimMethod> createMethodCell() {
+        return new ListCell<>() {
+            @Override
+            protected void updateItem(TrimMethod item, boolean empty) {
+                super.updateItem(item, empty);
+                setText(empty || item == null ? null : formatMethodLabel(item));
+            }
+        };
+    }
+
+    private static String formatMethodLabel(TrimMethod method) {
+        return switch (method) {
+            case MANUAL -> "\u270B Manual";
+            case HYBRID_AUTO -> "\u2728 Auto (Smart)";
+            case AUDIO_ANALYZER -> "\uD83D\uDD0A Audio";
+            case SCENE_DETECTOR -> "\uD83C\uDFAC Scene";
+            case SUBTITLE_DETECTOR -> "\uD83D\uDCAC Subtitle";
+            case CHAPTER_DETECTOR -> "\uD83D\uDCD1 Chapter";
+            case IMAGE_MATCH -> "\uD83D\uDDBC Image";
+        };
+    }
+
+    private void selectMethodSilently(TrimMethod method) {
+        TrimMethod target = method != null ? method : TrimMethod.MANUAL;
+        suppressMethodAction = true;
+        try {
+            currentMethod = target;
+            if (methodComboBox != null) {
+                methodComboBox.setValue(target);
+            }
+            updateUIForMethod(target);
+        } finally {
+            suppressMethodAction = false;
+        }
     }
 
     private void updateUIForMethod(TrimMethod method) {
-        boolean showImagePanels = (method == TrimMethod.MANUAL
-                || method == TrimMethod.SCENE_DETECTOR
-                || method == TrimMethod.IMAGE_MATCH);
-        introImage.setVisible(showImagePanels);
-        introImage.setManaged(showImagePanels);
-        outroImage.setVisible(showImagePanels);
-        outroImage.setManaged(showImagePanels);
+        boolean showImagePanels = (method == TrimMethod.IMAGE_MATCH);
+        if (introImageBox != null) {
+            introImageBox.setVisible(showImagePanels);
+            introImageBox.setManaged(showImagePanels);
+        } else if (introImage != null) {
+            introImage.setVisible(showImagePanels);
+            introImage.setManaged(showImagePanels);
+        }
+        if (outroImageBox != null) {
+            outroImageBox.setVisible(showImagePanels);
+            outroImageBox.setManaged(showImagePanels);
+        } else if (outroImage != null) {
+            outroImage.setVisible(showImagePanels);
+            outroImage.setManaged(showImagePanels);
+        }
+        if (btnRunMethod != null) {
+            btnRunMethod.setDisable(method == TrimMethod.MANUAL);
+        }
     }
 
     @FXML
     private void handleMethodChange() {
-        if (btnManual.isSelected()) {
-            currentMethod = TrimMethod.MANUAL;
-        } else if (btnAutoDetect != null && btnAutoDetect.isSelected()) {
-            currentMethod = TrimMethod.HYBRID_AUTO;
-            batchCoordinator.runHybridAutoDetect(
+        if (suppressMethodAction) {
+            return;
+        }
+        TrimMethod selected = methodComboBox != null ? methodComboBox.getValue() : TrimMethod.MANUAL;
+        executeMethodSelection(selected);
+    }
+
+    @FXML
+    private void handleRunMethod() {
+        executeMethodSelection(currentMethod);
+    }
+
+    private void executeMethodSelection(TrimMethod selected) {
+        TrimMethod method = selected != null ? selected : TrimMethod.MANUAL;
+        currentMethod = method;
+        updateUIForMethod(method);
+
+        switch (method) {
+            case MANUAL -> {
+                // Manual mode uses timeline markers directly.
+            }
+            case HYBRID_AUTO -> batchCoordinator.runHybridAutoDetect(
                     introReferenceImage, outroReferenceImage, previewController::applyDetectionResult);
-        } else if (btnAudio.isSelected()) {
-            currentMethod = TrimMethod.AUDIO_ANALYZER;
-            batchCoordinator.runAutoDetect(TrimMethod.AUDIO_ANALYZER, previewController::applyDetectionResult);
-        } else if (btnScene.isSelected()) {
-            currentMethod = TrimMethod.SCENE_DETECTOR;
-            batchCoordinator.runAutoDetect(TrimMethod.SCENE_DETECTOR, previewController::applyDetectionResult);
-        } else if (btnSubtitle != null && btnSubtitle.isSelected()) {
-            currentMethod = TrimMethod.SUBTITLE_DETECTOR;
-            batchCoordinator.runAutoDetect(TrimMethod.SUBTITLE_DETECTOR, previewController::applyDetectionResult);
-        } else if (btnChapter != null && btnChapter.isSelected()) {
-            currentMethod = TrimMethod.CHAPTER_DETECTOR;
-            batchCoordinator.runAutoDetect(TrimMethod.CHAPTER_DETECTOR, previewController::applyDetectionResult);
-        } else if (btnImageMatch != null && btnImageMatch.isSelected()) {
-            currentMethod = TrimMethod.IMAGE_MATCH;
-            if (introReferenceImage != null || outroReferenceImage != null) {
-                batchCoordinator.runImageMatchDetect(
-                        imageMatchStrategy, introReferenceImage, outroReferenceImage, previewController::applyDetectionResult);
-            } else {
-                double start = timelineControl.getStartMarker();
-                double end = timelineControl.getEndMarker();
-                double duration = previewController.getCurrentVideoDuration();
-                VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
-                if (selectedVi != null && duration > 0 && (start > 0 || (end > 0 && end < duration))) {
-                    handleLearnTemplate();
+            case AUDIO_ANALYZER -> batchCoordinator.runAutoDetect(
+                    TrimMethod.AUDIO_ANALYZER, previewController::applyDetectionResult);
+            case SCENE_DETECTOR -> batchCoordinator.runAutoDetect(
+                    TrimMethod.SCENE_DETECTOR, previewController::applyDetectionResult);
+            case SUBTITLE_DETECTOR -> batchCoordinator.runAutoDetect(
+                    TrimMethod.SUBTITLE_DETECTOR, previewController::applyDetectionResult);
+            case CHAPTER_DETECTOR -> batchCoordinator.runAutoDetect(
+                    TrimMethod.CHAPTER_DETECTOR, previewController::applyDetectionResult);
+            case IMAGE_MATCH -> {
+                if (introReferenceImage != null || outroReferenceImage != null) {
+                    batchCoordinator.runImageMatchDetect(
+                            imageMatchStrategy, introReferenceImage, outroReferenceImage, previewController::applyDetectionResult);
                 } else {
-                    infoLabel.setText("Click INTRO/OUTRO images to load reference frames, or set markers and use Edit -> Learn Template.");
+                    double start = timelineControl.getStartMarker();
+                    double end = timelineControl.getEndMarker();
+                    double duration = previewController.getCurrentVideoDuration();
+                    VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
+                    if (selectedVi != null && duration > 0 && (start > 0 || (end > 0 && end < duration))) {
+                        handleLearnTemplate();
+                    } else {
+                        infoLabel.setText("Click INTRO/OUTRO images to load reference frames, or set markers and use Edit -> Learn Template.");
+                    }
                 }
             }
         }
-        updateUIForMethod(currentMethod);
     }
 
     @FXML
@@ -679,7 +757,7 @@ public class MainController {
 
     @FXML
     private void handleBrowseTrimDb() {
-        recipeDialogCoordinator.openBrowseTrimDb(menuBar.getScene().getWindow(), method -> this.currentMethod = method);
+        recipeDialogCoordinator.openBrowseTrimDb(menuBar.getScene().getWindow(), this::selectMethodSilently);
     }
 
     @FXML
@@ -785,7 +863,7 @@ public class MainController {
 
     @FXML
     private void handleImportRecipe() {
-        recipeDialogCoordinator.openImportRecipe(method -> this.currentMethod = method);
+        recipeDialogCoordinator.openImportRecipe(this::selectMethodSilently);
     }
 
     @FXML

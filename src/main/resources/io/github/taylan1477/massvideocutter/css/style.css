@@ -622,7 +622,7 @@
 .info-label {
     -fx-text-fill: #aaaaaa;
     -fx-font-size: 11px;
-    -fx-padding: 8px;
+    -fx-padding: 6px 8px;
     -fx-background-color: #252525;
     -fx-background-radius: 6px;
     -fx-border-color: #333333;
@@ -807,8 +807,8 @@
 /* Inspector Log (Activity Log) */
 .inspector-label {
     -fx-text-fill: #ffffff;
-    -fx-padding: 8px 5px;
-    -fx-font-size: 13px;
+    -fx-padding: 6px 6px;
+    -fx-font-size: 12px;
 }
 .list-cell:filled:selected .inspector-label {
     -fx-text-fill: #000000;
@@ -869,4 +869,17 @@
     -fx-text-fill: #FFA500;
     -fx-border-color: #FFA500;
     -fx-background-color: rgba(255, 165, 0, 0.15);
+}
+
+/* Main Workspace SplitPane */
+.main-split-pane {
+    -fx-background-color: #1a1a1a;
+    -fx-padding: 0;
+}
+.main-split-pane > .split-pane-divider {
+    -fx-background-color: #2d2d2d;
+    -fx-padding: 0 2px 0 2px;
+}
+.main-split-pane > .split-pane-divider:hover {
+    -fx-background-color: #FFA500;
 }

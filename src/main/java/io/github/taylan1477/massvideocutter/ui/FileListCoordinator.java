@@ -239,6 +239,7 @@ public class FileListCoordinator {
                 label.setWrapText(true);
                 label.getStyleClass().add("inspector-label");
                 label.prefWidthProperty().bind(inspector.widthProperty().subtract(24));
+                label.maxWidthProperty().bind(inspector.widthProperty().subtract(24));
             }
 
             @Override
@@ -251,7 +252,8 @@ public class FileListCoordinator {
                     label.setText(item);
                     setGraphic(label);
                     setText(null);
-                    setMinHeight(50.0);
+                    setMinHeight(Region.USE_COMPUTED_SIZE);
+                    setPrefHeight(Region.USE_COMPUTED_SIZE);
                 }
             }
         });
@@ -307,6 +309,9 @@ public class FileListCoordinator {
         VideoItemListCell() {
             root.setAlignment(Pos.CENTER_LEFT);
             root.getChildren().addAll(stateLabel, nameLabel);
+            root.prefWidthProperty().bind(fileListView.widthProperty().subtract(24));
+            root.maxWidthProperty().bind(fileListView.widthProperty().subtract(24));
+            nameLabel.setMinWidth(0);
             nameLabel.setMaxWidth(Double.MAX_VALUE);
             nameLabel.setTextOverrun(OverrunStyle.CENTER_ELLIPSIS);
             nameLabel.getStyleClass().add("file-list-name");

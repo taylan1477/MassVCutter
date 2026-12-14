@@ -9,10 +9,9 @@
 <?import javafx.scene.control.Menu?>
 <?import javafx.scene.control.MenuBar?>
 <?import javafx.scene.control.MenuItem?>
-<?import javafx.scene.control.SeparatorMenuItem?>
 <?import javafx.scene.control.ProgressBar?>
-<?import javafx.scene.control.ToggleButton?>
-<?import javafx.scene.control.ToggleGroup?>
+<?import javafx.scene.control.SeparatorMenuItem?>
+<?import javafx.scene.control.SplitPane?>
 <?import javafx.scene.image.Image?>
 <?import javafx.scene.image.ImageView?>
 <?import javafx.scene.layout.BorderPane?>
@@ -22,8 +21,8 @@
 <?import javafx.scene.media.MediaView?>
 <?import javafx.scene.text.Font?>
 
-<BorderPane maxHeight="-Infinity" maxWidth="-Infinity" minHeight="-Infinity" minWidth="-Infinity" prefWidth="1100" prefHeight="700" xmlns="http://javafx.com/javafx/23" xmlns:fx="http://javafx.com/fxml/1" fx:controller="io.github.taylan1477.massvideocutter.ui.MainController">
-   
+<BorderPane maxHeight="-Infinity" maxWidth="-Infinity" minHeight="600" minWidth="980" prefWidth="1240" prefHeight="760" xmlns="http://javafx.com/javafx/23" xmlns:fx="http://javafx.com/fxml/1" fx:controller="io.github.taylan1477.massvideocutter.ui.MainController">
+
    <!-- TOP: Menu + Progress -->
    <top>
       <VBox maxHeight="-Infinity" BorderPane.alignment="CENTER">
@@ -62,152 +61,129 @@
       </VBox>
    </top>
 
-   <!-- LEFT: File List + Method Selector -->
-   <left>
-      <VBox prefWidth="170.0" spacing="6.0" BorderPane.alignment="CENTER">
-         <padding>
-            <Insets top="8" right="8" bottom="8" left="8" />
-         </padding>
-         
-         <!-- Status Filter -->
-         <ComboBox fx:id="statusFilterCombo" maxWidth="Infinity" prefHeight="26.0" />
-
-         <!-- File List -->
-         <ListView fx:id="fileListView" VBox.vgrow="ALWAYS" prefHeight="330.0" />
-         
-         <!-- Add Files Button -->
-         <Button fx:id="btnImport" alignment="CENTER" mnemonicParsing="false" onAction="#handleImportButtonAction" maxWidth="Infinity" prefHeight="34" text="ADD FILES" styleClass="action-button">
-            <font>
-               <Font size="12.0" />
-            </font>
-         </Button>
-         
-         <!-- Method Selector Label -->
-         <Label text="TRIM METHOD" styleClass="section-label">
-            <VBox.margin>
-               <Insets top="6.0" />
-            </VBox.margin>
-         </Label>
-         
-         <!-- Method Selector -->
-         <VBox fx:id="methodSelector" spacing="3.0" styleClass="method-selector-vertical">
-            <ToggleButton fx:id="btnManual" text="✋ Manual" styleClass="method-toggle-vertical" maxWidth="Infinity" onAction="#handleMethodChange">
-               <toggleGroup>
-                  <ToggleGroup fx:id="methodGroup" />
-               </toggleGroup>
-            </ToggleButton>
-            <ToggleButton fx:id="btnAutoDetect" text="&#10024; Auto" styleClass="method-toggle-vertical" maxWidth="Infinity" toggleGroup="$methodGroup" onAction="#handleMethodChange" />
-            <ToggleButton fx:id="btnAudio" text="&#128266; Audio" styleClass="method-toggle-vertical" maxWidth="Infinity" toggleGroup="$methodGroup" onAction="#handleMethodChange" />
-            <ToggleButton fx:id="btnScene" text="&#127916; Scene" styleClass="method-toggle-vertical" maxWidth="Infinity" toggleGroup="$methodGroup" onAction="#handleMethodChange" />
-            <ToggleButton fx:id="btnSubtitle" text="&#128172; Subtitle" styleClass="method-toggle-vertical" maxWidth="Infinity" toggleGroup="$methodGroup" onAction="#handleMethodChange" />
-            <ToggleButton fx:id="btnChapter" text="&#128209; Chapter" styleClass="method-toggle-vertical" maxWidth="Infinity" toggleGroup="$methodGroup" onAction="#handleMethodChange" />
-            <ToggleButton fx:id="btnImageMatch" text="&#128444; Image" styleClass="method-toggle-vertical" maxWidth="Infinity" toggleGroup="$methodGroup" onAction="#handleMethodChange" />
-         </VBox>
-      </VBox>
-   </left>
-
-   <!-- CENTER: Video + Timeline + Controls -->
+   <!-- MAIN WORKSPACE: Resizable SplitPane (File Queue | Video + Timeline | Log & Actions) -->
    <center>
-      <VBox alignment="CENTER" spacing="4.0" BorderPane.alignment="CENTER">
-         <padding>
-            <Insets top="8" right="8" bottom="8" left="8" />
-         </padding>
-         
-         <!-- Video Player (MediaView for live playback + ImageView for FFmpeg frame preview) -->
-         <StackPane alignment="CENTER" prefHeight="340.0" prefWidth="700.0">
-            <MediaView fx:id="mediaView" fitHeight="340.0" fitWidth="700.0" />
-            <ImageView fx:id="framePreviewView" fitHeight="340.0" fitWidth="700.0" preserveRatio="true" visible="false" managed="false" />
-         </StackPane>
-         
-         <!-- Combined Timeline + Waveform -->
-         <StackPane fx:id="timelineContainer" maxWidth="Infinity" prefHeight="60.0">
-            <VBox.margin>
-               <Insets top="4.0" />
-            </VBox.margin>
-         </StackPane>
-         
-         <!-- Time Display -->
-         <HBox alignment="CENTER" spacing="20.0">
-            <Label fx:id="startTimeLabel" text="START: --:--" styleClass="time-label" />
-            <Label fx:id="currentTimeLabel" text="00:00 / 00:00" styleClass="time-label-current" />
-            <Label fx:id="endTimeLabel" text="END: --:--" styleClass="time-label" />
-         </HBox>
-         
-         <!-- Controls Row with LARGER Image Slots -->
-         <HBox alignment="CENTER" spacing="10.0">
-            <VBox.margin>
-               <Insets top="8.0" />
-            </VBox.margin>
-            
-            <!-- Intro Reference Image - LARGE -->
-            <VBox alignment="CENTER" spacing="3.0">
-               <Label text="INTRO" styleClass="image-label" />
-               <ImageView fx:id="introImage" fitHeight="125.0" fitWidth="200.0" onMouseClicked="#handleIntroClick" pickOnBounds="true" preserveRatio="true" styleClass="reference-image">
-                  <image>
-                     <Image url="@images/defintro.png" />
-                  </image>
-               </ImageView>
-            </VBox>
-            
-            <!-- SET START Button - MEDIUM -->
-            <Button fx:id="btnSetStart" mnemonicParsing="false" onAction="#handleSetStart" text="✂" prefWidth="60" prefHeight="40" styleClass="marker-button-medium" />
-            
-            <!-- Playback Controls - MEDIUM -->
-            <HBox alignment="CENTER" spacing="4.0" styleClass="playback-controls">
-               <Button fx:id="btnRewind" mnemonicParsing="false" onAction="#handleRewind" text="⏪" prefWidth="60" prefHeight="40" styleClass="playback-button-medium" />
-               <Button fx:id="btnPlayPause" mnemonicParsing="false" onAction="#handlePlayPause" text="▶" prefWidth="90" prefHeight="60" styleClass="playback-button-main-medium" />
-               <Button fx:id="btnForward" mnemonicParsing="false" onAction="#handleForward" text="⏩" prefWidth="60" prefHeight="40" styleClass="playback-button-medium" />
-            </HBox>
-            
-            <!-- SET END Button - MEDIUM -->
-            <Button fx:id="btnSetEnd" mnemonicParsing="false" onAction="#handleSetEnd" text="✂" prefWidth="60" prefHeight="40" styleClass="marker-button-medium" />
-            
-            <!-- Outro Reference Image - LARGE -->
-            <VBox alignment="CENTER" spacing="3.0">
-               <Label text="OUTRO" styleClass="image-label" />
-               <ImageView fx:id="outroImage" fitHeight="125.0" fitWidth="200.0" onMouseClicked="#handleOutroClick" pickOnBounds="true" preserveRatio="true" styleClass="reference-image">
-                  <image>
-                     <Image url="@images/defoutro.png" />
-                  </image>
-               </ImageView>
-            </VBox>
-         </HBox>
-      </VBox>
-   </center>
+      <SplitPane fx:id="mainSplitPane" dividerPositions="0.21, 0.79" styleClass="main-split-pane" BorderPane.alignment="CENTER">
 
-   <!-- RIGHT: Info + Inspector + Actions -->
-   <right>
-      <VBox alignment="TOP_CENTER" prefWidth="140.0" spacing="6.0" BorderPane.alignment="CENTER">
-         <padding>
-            <Insets top="8" right="8" bottom="8" left="8" />
-         </padding>
-         
-         <!-- Info Label -->
-         <Label fx:id="infoLabel" wrapText="true" maxWidth="120.0" styleClass="info-label">
-            <font>
-               <Font size="10.0" />
-            </font>
-         </Label>
-         
-         <!-- Activity Log -->
-         <Label text="ACTIVITY LOG" styleClass="section-label" />
-         <ListView fx:id="inspector" VBox.vgrow="ALWAYS" prefHeight="320.0" />
-         
-         <!-- Action Buttons -->
-         <HBox alignment="CENTER_LEFT" spacing="5.0" maxWidth="Infinity">
-            <CheckBox fx:id="chkSmartCut" text="Smart Cut" HBox.hgrow="ALWAYS" maxWidth="Infinity" onAction="#handleSmartCutToggle" styleClass="smart-cut-checkbox" />
-            <Label fx:id="smartCutInfoIcon" text="&#9432;" styleClass="info-icon-badge" />
-         </HBox>
-         <Button fx:id="btnTrim" alignment="CENTER" mnemonicParsing="false" onAction="#handleTrim" maxWidth="Infinity" prefHeight="36" text="✂ TRIM" styleClass="action-button">
-            <font>
-               <Font size="13.0" />
-            </font>
-         </Button>
-         <Button fx:id="btnTrimAll" alignment="CENTER" mnemonicParsing="false" onAction="#handleBatchTrim" maxWidth="Infinity" prefHeight="30" text="✂ TRIM ALL" styleClass="action-button-secondary">
-            <font>
-               <Font size="11.0" />
-            </font>
-         </Button>
-      </VBox>
-   </right>
+         <!-- LEFT: Filter + File Queue + Compact Method Selector -->
+         <VBox minWidth="200.0" prefWidth="250.0" spacing="8.0">
+            <padding>
+               <Insets top="8" right="8" bottom="8" left="8" />
+            </padding>
+
+            <ComboBox fx:id="statusFilterCombo" maxWidth="Infinity" prefHeight="28.0" />
+
+            <ListView fx:id="fileListView" VBox.vgrow="ALWAYS" prefHeight="360.0" />
+
+            <Button fx:id="btnImport" alignment="CENTER" mnemonicParsing="false" onAction="#handleImportButtonAction" maxWidth="Infinity" prefHeight="34" text="ADD FILES" styleClass="action-button">
+               <font>
+                  <Font size="12.0" />
+               </font>
+            </Button>
+
+            <Label text="TRIM METHOD" styleClass="section-label">
+               <VBox.margin>
+                  <Insets top="2.0" />
+               </VBox.margin>
+            </Label>
+
+            <HBox alignment="CENTER_LEFT" spacing="6.0">
+               <ComboBox fx:id="methodComboBox" HBox.hgrow="ALWAYS" maxWidth="Infinity" prefHeight="30.0" onAction="#handleMethodChange" />
+               <Button fx:id="btnRunMethod" mnemonicParsing="false" onAction="#handleRunMethod" prefWidth="34.0" prefHeight="30.0" text="&#8635;" styleClass="action-button-secondary" />
+            </HBox>
+         </VBox>
+
+         <!-- CENTER: Video + Timeline + Transport Controls (Contextual Reference Images) -->
+         <VBox minWidth="560.0" alignment="CENTER" spacing="6.0">
+            <padding>
+               <Insets top="8" right="10" bottom="8" left="10" />
+            </padding>
+
+            <StackPane fx:id="videoPane" alignment="CENTER" VBox.vgrow="ALWAYS" minHeight="320.0" minWidth="480.0">
+               <MediaView fx:id="mediaView" preserveRatio="true" />
+               <ImageView fx:id="framePreviewView" preserveRatio="true" visible="false" managed="false" />
+            </StackPane>
+
+            <StackPane fx:id="timelineContainer" maxWidth="Infinity" prefHeight="64.0">
+               <VBox.margin>
+                  <Insets top="4.0" />
+               </VBox.margin>
+            </StackPane>
+
+            <HBox alignment="CENTER" spacing="20.0">
+               <Label fx:id="startTimeLabel" text="START: --:--" styleClass="time-label" />
+               <Label fx:id="currentTimeLabel" text="00:00 / 00:00" styleClass="time-label-current" />
+               <Label fx:id="endTimeLabel" text="END: --:--" styleClass="time-label" />
+            </HBox>
+
+            <HBox alignment="CENTER" spacing="12.0">
+               <VBox.margin>
+                  <Insets top="4.0" />
+               </VBox.margin>
+
+               <!-- Contextual Intro Reference Image (visible in Image mode) -->
+               <VBox fx:id="introImageBox" alignment="CENTER" spacing="3.0">
+                  <Label text="INTRO" styleClass="image-label" />
+                  <ImageView fx:id="introImage" fitHeight="110.0" fitWidth="175.0" onMouseClicked="#handleIntroClick" pickOnBounds="true" preserveRatio="true" styleClass="reference-image">
+                     <image>
+                        <Image url="@images/defintro.png" />
+                     </image>
+                  </ImageView>
+               </VBox>
+
+               <Button fx:id="btnSetStart" mnemonicParsing="false" onAction="#handleSetStart" text="✂" prefWidth="58" prefHeight="40" styleClass="marker-button-medium" />
+
+               <HBox alignment="CENTER" spacing="6.0" styleClass="playback-controls">
+                  <Button fx:id="btnRewind" mnemonicParsing="false" onAction="#handleRewind" text="⏪" prefWidth="58" prefHeight="40" styleClass="playback-button-medium" />
+                  <Button fx:id="btnPlayPause" mnemonicParsing="false" onAction="#handlePlayPause" text="▶" prefWidth="88" prefHeight="56" styleClass="playback-button-main-medium" />
+                  <Button fx:id="btnForward" mnemonicParsing="false" onAction="#handleForward" text="⏩" prefWidth="58" prefHeight="40" styleClass="playback-button-medium" />
+               </HBox>
+
+               <Button fx:id="btnSetEnd" mnemonicParsing="false" onAction="#handleSetEnd" text="✂" prefWidth="58" prefHeight="40" styleClass="marker-button-medium" />
+
+               <!-- Contextual Outro Reference Image (visible in Image mode) -->
+               <VBox fx:id="outroImageBox" alignment="CENTER" spacing="3.0">
+                  <Label text="OUTRO" styleClass="image-label" />
+                  <ImageView fx:id="outroImage" fitHeight="110.0" fitWidth="175.0" onMouseClicked="#handleOutroClick" pickOnBounds="true" preserveRatio="true" styleClass="reference-image">
+                     <image>
+                        <Image url="@images/defoutro.png" />
+                     </image>
+                  </ImageView>
+               </VBox>
+            </HBox>
+         </VBox>
+
+         <!-- RIGHT: Status + Activity Log + Actions -->
+         <VBox minWidth="210.0" prefWidth="250.0" alignment="TOP_CENTER" spacing="8.0">
+            <padding>
+               <Insets top="8" right="8" bottom="8" left="8" />
+            </padding>
+
+            <Label fx:id="infoLabel" wrapText="true" maxWidth="Infinity" styleClass="info-label">
+               <font>
+                  <Font size="11.0" />
+               </font>
+            </Label>
+
+            <Label text="ACTIVITY LOG" styleClass="section-label" />
+            <ListView fx:id="inspector" VBox.vgrow="ALWAYS" prefHeight="340.0" />
+
+            <HBox alignment="CENTER_LEFT" spacing="5.0" maxWidth="Infinity">
+               <CheckBox fx:id="chkSmartCut" text="Smart Cut" HBox.hgrow="ALWAYS" maxWidth="Infinity" onAction="#handleSmartCutToggle" styleClass="smart-cut-checkbox" />
+               <Label fx:id="smartCutInfoIcon" text="&#9432;" styleClass="info-icon-badge" />
+            </HBox>
+
+            <Button fx:id="btnTrim" alignment="CENTER" mnemonicParsing="false" onAction="#handleTrim" maxWidth="Infinity" prefHeight="36" text="✂ TRIM" styleClass="action-button">
+               <font>
+                  <Font size="13.0" />
+               </font>
+            </Button>
+            <Button fx:id="btnTrimAll" alignment="CENTER" mnemonicParsing="false" onAction="#handleBatchTrim" maxWidth="Infinity" prefHeight="30" text="✂ TRIM ALL" styleClass="action-button-secondary">
+               <font>
+                  <Font size="11.0" />
+               </font>
+            </Button>
+         </VBox>
+      </SplitPane>
+   </center>
 </BorderPane>
