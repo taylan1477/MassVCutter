@@ -82,6 +82,27 @@ public class AniSkipClient {
             return List.of();
         }
 
+        List<SkipInterval> primary = fetchSkipTimesSingle(malId, episodeNumber, episodeLength);
+        boolean needOp = !hasCategory(primary, "op", "mixed-op");
+        boolean needEd = !hasCategory(primary, "ed", "mixed-ed");
+        if (episodeLength > 0.0 && (needOp || needEd)) {
+            List<SkipInterval> relaxed = fetchSkipTimesSingle(malId, episodeNumber, 0.0);
+            if (!relaxed.isEmpty()) {
+                List<SkipInterval> merged = new ArrayList<>(primary);
+                for (SkipInterval item : relaxed) {
+                    boolean isOp = "op".equals(item.skipType()) || "mixed-op".equals(item.skipType());
+                    boolean isEd = "ed".equals(item.skipType()) || "mixed-ed".equals(item.skipType());
+                    if ((needOp && isOp) || (needEd && isEd)) {
+                        merged.add(item);
+                    }
+                }
+                return List.copyOf(merged);
+            }
+        }
+        return primary;
+    }
+
+    private List<SkipInterval> fetchSkipTimesSingle(long malId, int episodeNumber, double episodeLength) {
         URI uri = buildSkipTimesUri(baseUrl, malId, episodeNumber, episodeLength);
         try {
             HttpRequest request = HttpRequest.newBuilder()
@@ -94,7 +115,7 @@ public class AniSkipClient {
             HttpResponse<String> response =
                     httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             if (response.statusCode() == 404) {
-                logger.debug("AniSkip has no skip-times for malId={} ep={}", malId, episodeNumber);
+                logger.debug("AniSkip has no skip-times for malId={} ep={} len={}", malId, episodeNumber, episodeLength);
                 return List.of();
             }
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
@@ -111,6 +132,15 @@ public class AniSkipClient {
             logger.warn("AniSkip request failed for malId={} ep={}: {}", malId, episodeNumber, e.getMessage());
             return List.of();
         }
+    }
+
+    private static boolean hasCategory(List<SkipInterval> intervals, String primary, String secondary) {
+        for (SkipInterval interval : intervals) {
+            if (primary.equals(interval.skipType()) || secondary.equals(interval.skipType())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static List<SkipInterval> parseSkipTimesResponse(String json) {
@@ -162,12 +192,6 @@ public class AniSkipClient {
             return Optional.empty();
         }
 
-        SkipInterval op = pickBestInterval(intervals, "op", "mixed-op");
-        SkipInterval ed = pickBestInterval(intervals, "ed", "mixed-ed");
-        if (op == null && ed == null) {
-            return Optional.empty();
-        }
-
         double totalDuration = (Double.isFinite(fallbackDuration) && fallbackDuration > 0.0) ? fallbackDuration : 0.0;
         if (totalDuration <= 0.0) {
             for (SkipInterval s : intervals) {
@@ -184,6 +208,15 @@ public class AniSkipClient {
             }
         }
         if (totalDuration <= 0.0) {
+            return Optional.empty();
+        }
+
+        double maxOpStart = totalDuration * 0.50;
+        double minEdStart = totalDuration * 0.50;
+
+        SkipInterval op = pickBestIntervalInHalf(intervals, "op", "mixed-op", 0.0, maxOpStart);
+        SkipInterval ed = pickBestIntervalInHalf(intervals, "ed", "mixed-ed", minEdStart, totalDuration);
+        if (op == null && ed == null) {
             return Optional.empty();
         }
 
@@ -248,14 +281,23 @@ public class AniSkipClient {
         return clean;
     }
 
-    private static SkipInterval pickBestInterval(List<SkipInterval> intervals, String primaryType, String secondaryType) {
+    private static SkipInterval pickBestIntervalInHalf(
+            List<SkipInterval> intervals,
+            String primaryType,
+            String secondaryType,
+            double minStart,
+            double maxStart) {
         for (SkipInterval interval : intervals) {
-            if (primaryType.equals(interval.skipType())) {
+            if (primaryType.equals(interval.skipType())
+                    && interval.startTime() >= minStart
+                    && interval.startTime() <= maxStart) {
                 return interval;
             }
         }
         for (SkipInterval interval : intervals) {
-            if (secondaryType.equals(interval.skipType())) {
+            if (secondaryType.equals(interval.skipType())
+                    && interval.startTime() >= minStart
+                    && interval.startTime() <= maxStart) {
                 return interval;
             }
         }

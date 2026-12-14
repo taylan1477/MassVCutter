@@ -41,7 +41,7 @@ public class AnimeMetadataClient {
     private static final String ANILIST_SEARCH_QUERY = """
             query ($search: String, $perPage: Int) {
               Page(page: 1, perPage: $perPage) {
-                media(search: $search, type: ANIME) {
+                media(search: $search, type: ANIME, sort: [SEARCH_MATCH, POPULARITY_DESC]) {
                   id
                   idMal
                   title {

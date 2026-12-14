@@ -2,12 +2,15 @@ package io.github.taylan1477.massvideocutter.ui;
 
 import io.github.taylan1477.massvideocutter.core.*;
 import io.github.taylan1477.massvideocutter.core.metadata.AniSkipClient;
+import io.github.taylan1477.massvideocutter.core.metadata.AnimeMetadataClient;
+import io.github.taylan1477.massvideocutter.core.metadata.SeriesMetadata;
 import io.github.taylan1477.massvideocutter.core.trimdb.MarkerUndoManager;
 import io.github.taylan1477.massvideocutter.core.trimdb.TrimDbApiClient;
 import io.github.taylan1477.massvideocutter.core.trimdb.TrimStateStore;
 import io.github.taylan1477.massvideocutter.model.VideoItem;
 import io.github.taylan1477.massvideocutter.util.AppSettings;
 import io.github.taylan1477.massvideocutter.util.I18n;
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.*;
 import javafx.scene.image.Image;
@@ -19,6 +22,8 @@ import javafx.stage.FileChooser;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -522,7 +527,53 @@ public class MainController {
         dialog.showAndWait()
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
-                .ifPresent(query -> batchCoordinator.runAniSkipFetch(query, previewController::applyDetectionResult));
+                .ifPresent(query -> {
+                    if (query.matches("^\\d+$")) {
+                        batchCoordinator.runAniSkipFetch(query, previewController::applyDetectionResult);
+                        return;
+                    }
+                    infoLabel.setText("Searching anime matches for '" + query + "'...");
+                    Thread lookupThread = new Thread(() -> {
+                        List<SeriesMetadata> matches = new AnimeMetadataClient().searchBest(query, 5).stream()
+                                .filter(m -> m.malId() != null && m.malId() > 0L)
+                                .toList();
+                        Platform.runLater(() -> {
+                            if (matches.isEmpty()) {
+                                infoLabel.setText("AniSkip: No anime found for '" + query + "'");
+                                return;
+                            }
+                            if (matches.size() == 1) {
+                                batchCoordinator.runAniSkipFetch(
+                                        String.valueOf(matches.get(0).malId()),
+                                        previewController::applyDetectionResult
+                                );
+                                return;
+                            }
+                            Map<String, SeriesMetadata> options = new LinkedHashMap<>();
+                            for (SeriesMetadata m : matches) {
+                                String epsLabel = m.episodes() != null ? m.episodes() + " eps" : "? eps";
+                                String label = m.bestTitle() + " (" + epsLabel + ") [MAL #" + m.malId() + "]";
+                                options.putIfAbsent(label, m);
+                            }
+                            List<String> labels = List.copyOf(options.keySet());
+                            ChoiceDialog<String> picker = new ChoiceDialog<>(labels.get(0), labels);
+                            picker.setTitle("Select Anime Series");
+                            picker.setHeaderText("Multiple series matched '" + query + "'");
+                            picker.setContentText("Version:");
+                            picker.showAndWait().ifPresent(chosen -> {
+                                SeriesMetadata selected = options.get(chosen);
+                                if (selected != null && selected.malId() != null) {
+                                    batchCoordinator.runAniSkipFetch(
+                                            String.valueOf(selected.malId()),
+                                            previewController::applyDetectionResult
+                                    );
+                                }
+                            });
+                        });
+                    }, "aniskip-resolve-series");
+                    lookupThread.setDaemon(true);
+                    lookupThread.start();
+                });
     }
 
     @FXML

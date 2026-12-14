@@ -185,4 +185,84 @@ class AniSkipClientTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void toIntroOutroResult_ignoresCorruptOutroInFirstHalfOfEpisode() {
+        String corruptEdJson = """
+                {
+                  "found": true,
+                  "results": [
+                    {
+                      "interval": { "startTime": 37.483, "endTime": 127.483 },
+                      "skipType": "op",
+                      "skipId": "real-op",
+                      "episodeLength": 1417.291
+                    },
+                    {
+                      "interval": { "startTime": 2.948, "endTime": 92.948 },
+                      "skipType": "ed",
+                      "skipId": "troll-ed",
+                      "episodeLength": 1428.469
+                    }
+                  ]
+                }
+                """;
+
+        List<AniSkipClient.SkipInterval> intervals = AniSkipClient.parseSkipTimesResponse(corruptEdJson);
+        VolumeAnalyzer.IntroOutroResult result = AniSkipClient.toIntroOutroResult(intervals, 1417.3).orElseThrow();
+
+        assertEquals(37.483, result.introStart, 0.01);
+        assertEquals(127.483, result.introEnd, 0.01);
+        assertEquals(0.0, result.outroStart, 0.01);
+        assertEquals(127.483, result.recommendedTrimStart, 0.01);
+        assertEquals(1417.3, result.recommendedTrimEnd, 0.01);
+    }
+
+    @Test
+    void fetchSkipTimes_fallsBackToZeroEpisodeLengthToFillMissingOutro() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/v2/skip-times/11061/1", exchange -> {
+            String query = exchange.getRequestURI().getRawQuery();
+            String body;
+            if (query != null && query.contains("episodeLength=0") && !query.contains("episodeLength=0.")) {
+                body = """
+                        {
+                          "found": true,
+                          "results": [
+                            { "interval": { "startTime": 0.0, "endTime": 81.1 }, "skipType": "op", "skipId": "op1", "episodeLength": 1417.16 },
+                            { "interval": { "startTime": 1266.29, "endTime": 1343.24 }, "skipType": "ed", "skipId": "ed1", "episodeLength": 1357.64 }
+                          ]
+                        }
+                        """;
+            } else {
+                body = """
+                        {
+                          "found": true,
+                          "results": [
+                            { "interval": { "startTime": 0.0, "endTime": 81.1 }, "skipType": "op", "skipId": "op1", "episodeLength": 1417.16 }
+                          ]
+                        }
+                        """;
+            }
+            byte[] resp = body.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, resp.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(resp);
+            }
+        });
+        server.start();
+        try {
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+            AniSkipClient skipClient = new AniSkipClient(baseUrl + "/v2", new AnimeMetadataClient());
+
+            List<AniSkipClient.SkipInterval> merged = skipClient.fetchSkipTimes(11061L, 1, 1415.981);
+            VolumeAnalyzer.IntroOutroResult result = AniSkipClient.toIntroOutroResult(merged, 1415.981).orElseThrow();
+
+            assertEquals(81.1, result.recommendedTrimStart, 0.01);
+            assertEquals(1266.29, result.recommendedTrimEnd, 0.01);
+        } finally {
+            server.stop(0);
+        }
+    }
 }
