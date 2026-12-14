@@ -282,10 +282,10 @@ public class MainController {
             methodComboBox.getItems().setAll(
                     TrimMethod.MANUAL,
                     TrimMethod.HYBRID_AUTO,
+                    TrimMethod.CHAPTER_DETECTOR,
                     TrimMethod.AUDIO_ANALYZER,
                     TrimMethod.SCENE_DETECTOR,
                     TrimMethod.SUBTITLE_DETECTOR,
-                    TrimMethod.CHAPTER_DETECTOR,
                     TrimMethod.IMAGE_MATCH
             );
             methodComboBox.setCellFactory(lv -> createMethodCell());
@@ -363,7 +363,7 @@ public class MainController {
         }
         return switch (method) {
             case MANUAL -> "Drag START/END markers on timeline";
-            case HYBRID_AUTO -> "Waterfall: Chapter -> TrimDB -> AniSkip -> Sub -> Audio";
+            case HYBRID_AUTO -> "Chapter -> TrimDB -> AniSkip -> Sub -> Audio";
             case AUDIO_ANALYZER -> "Detects OP/ED from audio volume peaks";
             case SCENE_DETECTOR -> "Detects OP/ED via scene transitions";
             case SUBTITLE_DETECTOR -> "Finds OP/ED timing from subtitle tracks";
