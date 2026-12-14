@@ -54,6 +54,7 @@ public class MainController {
     @FXML private Label endTimeLabel;
     @FXML private Button btnPlayPause;
     @FXML private ToggleButton btnManual;
+    @FXML private ToggleButton btnAutoDetect;
     @FXML private ToggleButton btnAudio;
     @FXML private ToggleButton btnScene;
     @FXML private ToggleButton btnSubtitle;
@@ -95,6 +96,7 @@ public class MainController {
 
         strategies = Map.of(
                 TrimMethod.MANUAL, new ManualTrimStrategy(trimFacade),
+                TrimMethod.HYBRID_AUTO, new HybridDetectStrategy(trimFacade, () -> introReferenceImage, () -> outroReferenceImage),
                 TrimMethod.AUDIO_ANALYZER, new AudioAnalyzerStrategy(trimFacade, true),
                 TrimMethod.SCENE_DETECTOR, new SceneDetectStrategy(trimFacade),
                 TrimMethod.SUBTITLE_DETECTOR, new SubtitleDetectStrategy(trimFacade),
@@ -260,6 +262,10 @@ public class MainController {
     private void handleMethodChange() {
         if (btnManual.isSelected()) {
             currentMethod = TrimMethod.MANUAL;
+        } else if (btnAutoDetect != null && btnAutoDetect.isSelected()) {
+            currentMethod = TrimMethod.HYBRID_AUTO;
+            batchCoordinator.runHybridAutoDetect(
+                    introReferenceImage, outroReferenceImage, previewController::applyDetectionResult);
         } else if (btnAudio.isSelected()) {
             currentMethod = TrimMethod.AUDIO_ANALYZER;
             batchCoordinator.runAutoDetect(TrimMethod.AUDIO_ANALYZER, previewController::applyDetectionResult);

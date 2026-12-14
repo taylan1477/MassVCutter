@@ -2,6 +2,7 @@ package io.github.taylan1477.massvideocutter.ui;
 
 import io.github.taylan1477.massvideocutter.core.BatchProcessFacade;
 import io.github.taylan1477.massvideocutter.core.ChapterDetector;
+import io.github.taylan1477.massvideocutter.core.HybridAutoDetector;
 import io.github.taylan1477.massvideocutter.core.ImageMatchStrategy;
 import io.github.taylan1477.massvideocutter.core.SceneDetector;
 import io.github.taylan1477.massvideocutter.core.SubtitleDetector;
@@ -407,6 +408,82 @@ public class BatchExecutionCoordinator {
         });
 
         Thread worker = new Thread(task, "aniskip-fetch");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    public void runHybridAutoDetect(
+            BufferedImage introRef,
+            BufferedImage outroRef,
+            Consumer<VolumeAnalyzer.IntroOutroResult> onSelectedDetected) {
+        List<File> files = fileListView.getItems().stream()
+                .map(VideoItem::getFile)
+                .collect(Collectors.toList());
+        if (files.isEmpty()) {
+            infoLabel.setText("Add videos first!");
+            return;
+        }
+
+        infoLabel.setText("Hybrid Auto-Detect running on " + files.size() + " video(s)...");
+        progressBar.setProgress(0);
+
+        Map<File, VolumeAnalyzer.IntroOutroResult> results = new ConcurrentHashMap<>();
+        HybridAutoDetector detector = new HybridAutoDetector();
+
+        Task<Void> task = new Task<>() {
+            @Override
+            protected Void call() {
+                for (int i = 0; i < files.size(); i++) {
+                    File file = files.get(i);
+                    final int index = i;
+                    Platform.runLater(() ->
+                            infoLabel.setText("Auto-Detect (" + (index + 1) + "/" + files.size() + "): " + file.getName()));
+
+                    double duration = safeVideoDuration(file);
+                    Optional<HybridAutoDetector.DetectionOutcome> hit =
+                            detector.detect(file, duration, null, introRef, outroRef);
+                    if (hit.isPresent()) {
+                        HybridAutoDetector.DetectionOutcome outcome = hit.get();
+                        VolumeAnalyzer.IntroOutroResult r = outcome.result();
+                        results.put(file, r);
+                        final String logEntry = String.format("\u2713 %s | %s %ss - %ss",
+                                file.getName().substring(0, Math.min(20, file.getName().length())),
+                                outcome.source().badge(),
+                                PlaybackPreviewController.formatTime(r.recommendedTrimStart),
+                                PlaybackPreviewController.formatTime(r.recommendedTrimEnd));
+                        Platform.runLater(() -> inspector.getItems().add(logEntry));
+                    } else {
+                        Platform.runLater(() -> inspector.getItems().add("\u2717 " + file.getName() + " | [Auto] No match"));
+                    }
+
+                    final double progress = (double) (i + 1) / files.size();
+                    Platform.runLater(() -> progressBar.setProgress(progress));
+                }
+                return null;
+            }
+        };
+
+        task.setOnSucceeded(e -> {
+            progressBar.setProgress(1.0);
+            infoLabel.setText("Hybrid Auto-Detect complete: " + results.size() + "/" + files.size() + " videos detected");
+            if (!results.isEmpty()) {
+                stateStore.replaceAll(results);
+                VideoItem selectedVi = fileListView.getSelectionModel().getSelectedItem();
+                if (selectedVi != null && results.containsKey(selectedVi.getFile())) {
+                    onSelectedDetected.accept(results.get(selectedVi.getFile()));
+                }
+                if (autoSubmitPromptConsumer != null) {
+                    autoSubmitPromptConsumer.accept(results.size());
+                }
+            }
+        });
+
+        task.setOnFailed(e -> {
+            progressBar.setProgress(0);
+            infoLabel.setText("Hybrid Auto-Detect failed: " + task.getException().getMessage());
+        });
+
+        Thread worker = new Thread(task, "hybrid-auto-detect");
         worker.setDaemon(true);
         worker.start();
     }
