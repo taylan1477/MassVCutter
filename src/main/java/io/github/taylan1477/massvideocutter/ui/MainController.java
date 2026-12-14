@@ -1,6 +1,7 @@
 package io.github.taylan1477.massvideocutter.ui;
 
 import io.github.taylan1477.massvideocutter.core.*;
+import io.github.taylan1477.massvideocutter.core.export.NonDestructiveExporter;
 import io.github.taylan1477.massvideocutter.core.metadata.AniSkipClient;
 import io.github.taylan1477.massvideocutter.core.metadata.AnimeMetadataClient;
 import io.github.taylan1477.massvideocutter.core.metadata.SeriesMetadata;
@@ -23,6 +24,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.media.MediaView;
+import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
@@ -30,6 +32,7 @@ import javafx.stage.Stage;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,6 +53,7 @@ public class MainController {
     @FXML private MenuItem undoMenuItem;
     @FXML private MenuItem redoMenuItem;
     @FXML private MenuItem previewOutputMenuItem;
+    @FXML private MenuItem nonDestructiveExportMenuItem;
     @FXML private MenuItem learnTemplateMenuItem;
     @FXML private MenuItem manageSegmentsMenuItem;
     @FXML private MenuItem fetchAniSkipMenuItem;
@@ -783,6 +787,168 @@ public class MainController {
     @FXML
     private void handleImportRecipe() {
         recipeDialogCoordinator.openImportRecipe(method -> this.currentMethod = method);
+    }
+
+    @FXML
+    private void handleNonDestructiveExport() {
+        if (fileListView.getItems().isEmpty()) {
+            infoLabel.setText("Add videos first!");
+            return;
+        }
+        VideoItem activeItem = fileListView.getSelectionModel().getSelectedItem();
+        if (activeItem == null) {
+            activeItem = fileListView.getItems().get(0);
+        }
+
+        Stage stage = new Stage();
+        stage.setTitle("Non-Destructive Export");
+        stage.initModality(Modality.APPLICATION_MODAL);
+        if (menuBar != null && menuBar.getScene() != null) {
+            stage.initOwner(menuBar.getScene().getWindow());
+        }
+
+        ComboBox<NonDestructiveExporter.ExportFormat> formatBox = new ComboBox<>();
+        formatBox.getItems().setAll(NonDestructiveExporter.ExportFormat.values());
+        formatBox.setValue(NonDestructiveExporter.ExportFormat.MPV_EDL);
+        formatBox.setMaxWidth(Double.MAX_VALUE);
+
+        CheckBox allLoadedBox = new CheckBox("Export all loaded videos with detected/manual markers");
+        allLoadedBox.setSelected(true);
+        allLoadedBox.getStyleClass().add("settings-hint");
+
+        TextField outputDirField = new TextField();
+        outputDirField.setPromptText("Default: sidecar file next to each video");
+        HBox.setHgrow(outputDirField, Priority.ALWAYS);
+
+        Button browseDirBtn = new Button("Browse...");
+        browseDirBtn.getStyleClass().add("action-button");
+        browseDirBtn.setOnAction(ev -> {
+            DirectoryChooser chooser = new DirectoryChooser();
+            chooser.setTitle("Select Sidecar Export Directory");
+            File selectedDir = chooser.showDialog(stage);
+            if (selectedDir != null) {
+                outputDirField.setText(selectedDir.getAbsolutePath());
+            }
+        });
+        Button clearDirBtn = new Button("Clear");
+        clearDirBtn.setOnAction(ev -> outputDirField.clear());
+        HBox dirRow = new HBox(8, outputDirField, browseDirBtn, clearDirBtn);
+
+        TextArea previewArea = new TextArea();
+        previewArea.setEditable(false);
+        previewArea.setWrapText(false);
+        previewArea.setPrefRowCount(12);
+        previewArea.setStyle("-fx-font-family: 'Consolas', 'Courier New', monospace; -fx-font-size: 12px;");
+        VBox.setVgrow(previewArea, Priority.ALWAYS);
+
+        VideoItem previewSample = activeItem;
+        double previewStart = timelineControl.getStartMarker();
+        double previewEnd = timelineControl.getEndMarker();
+        double activeDuration = previewController.getCurrentVideoDuration();
+
+        Runnable updatePreview = () -> {
+            File sampleFile = previewSample.getFile();
+            VolumeAnalyzer.IntroOutroResult stored = trimStateStore.get(sampleFile);
+            double sampleDur = (stored != null && stored.videoDuration > 0) ? stored.videoDuration : activeDuration;
+            if (sampleDur <= 0) {
+                previewArea.setText("# Play or run Auto-Detect on '" + sampleFile.getName()
+                        + "' to populate duration/markers, or click Export to probe automatically.");
+                return;
+            }
+            List<SkipSegment> skips = NonDestructiveExporter.resolveSkipSegments(
+                    sampleFile, trimStateStore, previewStart, previewEnd, sampleDur);
+            previewArea.setText(NonDestructiveExporter.formatContent(
+                    sampleFile.getName(), sampleDur, skips, formatBox.getValue()));
+        };
+        formatBox.setOnAction(ev -> updatePreview.run());
+        updatePreview.run();
+
+        Label statusHint = new Label("Preview shown for: " + previewSample.getName());
+        statusHint.getStyleClass().add("settings-hint");
+        statusHint.setWrapText(true);
+
+        Button exportBtn = new Button("Export");
+        exportBtn.getStyleClass().add("action-button");
+        Button closeBtn = new Button("Close");
+        closeBtn.setOnAction(ev -> stage.close());
+
+        List<VideoItem> snapshotItems = new ArrayList<>(fileListView.getItems());
+        exportBtn.setOnAction(ev -> {
+            NonDestructiveExporter.ExportFormat chosenFormat = formatBox.getValue();
+            String dirText = outputDirField.getText().trim();
+            Path dirOverride = dirText.isEmpty() ? null : Path.of(dirText);
+            List<VideoItem> targets = allLoadedBox.isSelected() ? snapshotItems : List.of(previewSample);
+
+            exportBtn.setDisable(true);
+            statusHint.setText("Exporting " + targets.size() + " file(s)...");
+
+            Thread worker = new Thread(() -> {
+                int exportedCount = 0;
+                List<String> logLines = new ArrayList<>();
+                for (VideoItem item : targets) {
+                    File f = item.getFile();
+                    VolumeAnalyzer.IntroOutroResult stored = trimStateStore.get(f);
+                    double dur = (stored != null && stored.videoDuration > 0)
+                            ? stored.videoDuration
+                            : (f.equals(previewSample.getFile()) && activeDuration > 0 ? activeDuration : 0.0);
+                    if (dur <= 0.0) {
+                        try {
+                            dur = VolumeAnalyzer.getVideoDuration(f.getAbsolutePath());
+                        } catch (Exception ignored) {
+                            dur = 0.0;
+                        }
+                    }
+                    if (dur <= 0.0) {
+                        continue;
+                    }
+                    double fbStart = f.equals(previewSample.getFile()) ? previewStart : 0.0;
+                    double fbEnd = f.equals(previewSample.getFile()) ? previewEnd : dur;
+                    List<SkipSegment> skips = NonDestructiveExporter.resolveSkipSegments(
+                            f, trimStateStore, fbStart, fbEnd, dur);
+                    if (skips.isEmpty() && chosenFormat != NonDestructiveExporter.ExportFormat.MPV_EDL
+                            && chosenFormat != NonDestructiveExporter.ExportFormat.MKV_CHAPTER_XML) {
+                        continue;
+                    }
+                    try {
+                        Path written = NonDestructiveExporter.exportToFile(f, dur, skips, chosenFormat, dirOverride);
+                        exportedCount++;
+                        logLines.add("\u2713 [Export] " + written.getFileName());
+                    } catch (Exception ex) {
+                        logLines.add("\u2717 [Export] " + f.getName() + " (" + ex.getMessage() + ")");
+                    }
+                }
+                int finalCount = exportedCount;
+                Platform.runLater(() -> {
+                    inspector.getItems().addAll(logLines);
+                    infoLabel.setText(finalCount > 0
+                            ? "Exported " + finalCount + " sidecar file(s) (" + chosenFormat.extension() + ")"
+                            : "No segments available to export.");
+                    stage.close();
+                });
+            }, "non-destructive-export");
+            worker.setDaemon(true);
+            worker.start();
+        });
+
+        HBox footer = new HBox(8, closeBtn, exportBtn);
+        footer.setStyle("-fx-alignment: center-right;");
+
+        VBox layout = new VBox(10,
+                new Label("EXPORT FORMAT"), formatBox,
+                allLoadedBox,
+                new Label("OUTPUT DIRECTORY (OPTIONAL)"), dirRow,
+                statusHint,
+                previewArea,
+                footer);
+        layout.setPadding(new Insets(16));
+
+        Scene scene = new Scene(layout, 620, 480);
+        var cssUrl = getClass().getResource("/io/github/taylan1477/massvideocutter/css/style.css");
+        if (cssUrl != null) {
+            scene.getStylesheets().add(cssUrl.toExternalForm());
+        }
+        stage.setScene(scene);
+        stage.showAndWait();
     }
 
     protected BatchExecutionCoordinator getBatchCoordinator() {

@@ -33,6 +33,7 @@
                <SeparatorMenuItem />
                <MenuItem mnemonicParsing="false" text="Import Trim Recipe..." onAction="#handleImportRecipe" />
                <MenuItem mnemonicParsing="false" text="Export Trim Recipe..." onAction="#handleExportRecipe" />
+               <MenuItem fx:id="nonDestructiveExportMenuItem" mnemonicParsing="false" text="Non-Destructive Export (EDL / Jellyfin / MKV XML)..." onAction="#handleNonDestructiveExport" />
                <MenuItem mnemonicParsing="false" text="Close" />
             </Menu>
             <Menu mnemonicParsing="false" text="Edit">
