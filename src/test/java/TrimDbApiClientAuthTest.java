@@ -89,27 +89,33 @@ class TrimDbApiClientAuthTest {
             String prevToken = settings.getAuthToken();
             String prevUrl = settings.getTrimDbBaseUrl();
             String prevMalId = settings.getMalClientId();
+            boolean prevSuppress = settings.isSuppressTrimDbPrompt();
             try {
                 settings.setTrimDbBaseUrl(baseUrl);
                 settings.setAuthToken("jwt-123");
                 settings.setUserDisplayName("User7");
                 settings.setUserEmail("u@t.dev");
                 settings.setMalClientId("mal-test-id");
+                settings.setSuppressTrimDbPrompt(true);
                 settings.saveTo(cfgFile);
 
                 settings.clearAuth();
                 settings.setMalClientId("");
+                settings.setSuppressTrimDbPrompt(false);
                 assertFalse(settings.isLoggedIn());
+                assertFalse(settings.isSuppressTrimDbPrompt());
                 settings.loadFrom(cfgFile);
                 assertTrue(settings.isLoggedIn());
                 assertEquals("jwt-123", settings.getAuthToken());
                 assertEquals("User7", settings.getUserDisplayName());
                 assertEquals(baseUrl, settings.getTrimDbBaseUrl());
                 assertEquals("mal-test-id", settings.getMalClientId());
+                assertTrue(settings.isSuppressTrimDbPrompt());
             } finally {
                 settings.setAuthToken(prevToken);
                 settings.setTrimDbBaseUrl(prevUrl);
                 settings.setMalClientId(prevMalId);
+                settings.setSuppressTrimDbPrompt(prevSuppress);
             }
         } finally {
             server.stop(0);

@@ -138,7 +138,7 @@ public class RecipeDialogCoordinator {
             controller.initData(exportData);
 
             Stage stage = new Stage();
-            stage.setTitle("Export Trim Recipe");
+            stage.setTitle("Publish to TrimDB");
             stage.initModality(Modality.APPLICATION_MODAL);
             stage.setScene(new Scene(root));
             stage.setResizable(false);
@@ -147,37 +147,42 @@ public class RecipeDialogCoordinator {
 
             if (controller.isConfirmed()) {
                 TrimRecipe recipe = controller.getRecipe();
+                String statusMsg = "";
 
-                FileChooser fileChooser = new FileChooser();
-                fileChooser.setTitle("Save Trim Recipe");
-                if (lastRecipeDirectory != null && lastRecipeDirectory.exists()) {
-                    fileChooser.setInitialDirectory(lastRecipeDirectory);
-                }
-                fileChooser.getExtensionFilters().add(
-                        new FileChooser.ExtensionFilter("Trim Recipe (*.trimrecipe)", "*.trimrecipe"));
-                fileChooser.setInitialFileName(recipe.getSeries().replaceAll("[^a-zA-Z0-9.-]", "_") + ".trimrecipe");
-
-                File dest = fileChooser.showSaveDialog(fileListView.getScene().getWindow());
-                if (dest != null) {
-                    lastRecipeDirectory = dest.getParentFile();
-                    new RecipeManager().exportRecipe(dest, recipe);
-                    infoLabel.setText("Recipe exported successfully!");
+                try {
+                    TrimDbApiClient apiClient = new TrimDbApiClient();
+                    TrimRecipe uploaded = apiClient.uploadRecipe(recipe);
+                    if (uploaded != null) {
+                        statusMsg = "Uploaded '" + recipe.getSeries() + "' to TrimDB!";
+                    } else {
+                        statusMsg = "TrimDB upload failed.";
+                    }
+                } catch (Exception uploadEx) {
+                    logger.error("Failed to upload recipe to TrimDB", uploadEx);
+                    statusMsg = "TrimDB upload failed: " + uploadEx.getMessage();
                 }
 
-                if (controller.isUploadRequested()) {
-                    try {
-                        TrimDbApiClient apiClient = new TrimDbApiClient();
-                        TrimRecipe uploaded = apiClient.uploadRecipe(recipe);
-                        if (uploaded != null) {
-                            infoLabel.setText(infoLabel.getText() + " Also uploaded to TrimDB!");
-                        } else {
-                            infoLabel.setText(infoLabel.getText() + " (TrimDB upload failed)");
-                        }
-                    } catch (Exception uploadEx) {
-                        logger.error("Failed to upload recipe to TrimDB", uploadEx);
-                        infoLabel.setText(infoLabel.getText() + " (TrimDB upload error)");
+                if (controller.isExportJsonRequested()) {
+                    FileChooser fileChooser = new FileChooser();
+                    fileChooser.setTitle("Save Trim Recipe (JSON)");
+                    if (lastRecipeDirectory != null && lastRecipeDirectory.exists()) {
+                        fileChooser.setInitialDirectory(lastRecipeDirectory);
+                    }
+                    fileChooser.getExtensionFilters().add(
+                            new FileChooser.ExtensionFilter("Trim Recipe (*.trimrecipe)", "*.trimrecipe"));
+                    fileChooser.setInitialFileName(recipe.getSeries().replaceAll("[^a-zA-Z0-9.-]", "_") + ".trimrecipe");
+
+                    File dest = fileChooser.showSaveDialog(fileListView.getScene().getWindow());
+                    if (dest != null) {
+                        lastRecipeDirectory = dest.getParentFile();
+                        new RecipeManager().exportRecipe(dest, recipe);
+                        statusMsg = statusMsg.isEmpty()
+                                ? "Local JSON exported!"
+                                : statusMsg + " Also exported local JSON!";
                     }
                 }
+
+                infoLabel.setText(statusMsg);
             }
         } catch (Exception e) {
             logger.error("Failed to export recipe", e);

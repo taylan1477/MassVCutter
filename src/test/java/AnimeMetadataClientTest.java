@@ -305,6 +305,73 @@ class AnimeMetadataClientTest {
         assertTrue(withMalKeyClient.searchBest("Bleach", 5).isEmpty());
     }
 
+    @Test
+    void parsesReleaseYearAndFormatsVersionedTitlesWithoutDuplicatingYear() {
+        anilistResponseBody = """
+                {
+                  "data": {
+                    "Page": {
+                      "media": [
+                        {
+                          "id": 136,
+                          "idMal": 136,
+                          "seasonYear": 1999,
+                          "startDate": { "year": 1999 },
+                          "title": { "english": "Hunter x Hunter", "romaji": "HUNTER×HUNTER" },
+                          "episodes": 62
+                        },
+                        {
+                          "id": 11061,
+                          "idMal": 11061,
+                          "seasonYear": null,
+                          "startDate": { "year": 2011 },
+                          "title": { "english": "Hunter x Hunter (2011)", "romaji": "HUNTER×HUNTER (2011)" },
+                          "episodes": 148
+                        }
+                      ]
+                    }
+                  }
+                }
+                """;
+        malResponseBody = """
+                {
+                  "data": [
+                    {
+                      "node": {
+                        "id": 11061,
+                        "title": "Hunter x Hunter (2011)",
+                        "alternative_titles": { "en": "Hunter x Hunter" },
+                        "num_episodes": 148,
+                        "start_date": "2011-10-02",
+                        "synopsis": "Remake."
+                      }
+                    }
+                  ]
+                }
+                """;
+
+        AnimeMetadataClient client = new AnimeMetadataClient(
+                baseUrl + "/graphql",
+                baseUrl + "/v2",
+                "test-mal-client-id"
+        );
+
+        List<SeriesMetadata> aniResults = client.searchAniList("Hunter x Hunter", 8);
+        assertEquals(2, aniResults.size());
+        assertEquals(1999, aniResults.get(0).releaseYear());
+        assertEquals("Hunter x Hunter (1999)", aniResults.get(0).titledWithVersion());
+        assertTrue(aniResults.get(0).pickerLabel().contains("Hunter x Hunter (1999)"));
+        assertTrue(aniResults.get(0).pickerLabel().contains("62 eps"));
+
+        assertEquals(2011, aniResults.get(1).releaseYear());
+        assertEquals("Hunter x Hunter (2011)", aniResults.get(1).titledWithVersion());
+
+        List<SeriesMetadata> malResults = client.searchMal("Hunter x Hunter", 5);
+        assertEquals(1, malResults.size());
+        assertEquals(2011, malResults.get(0).releaseYear());
+        assertEquals("Hunter x Hunter (2011)", malResults.get(0).titledWithVersion());
+    }
+
     private void handleAniList(HttpExchange exchange) throws IOException {
         anilistCalls.incrementAndGet();
         try (InputStream is = exchange.getRequestBody()) {

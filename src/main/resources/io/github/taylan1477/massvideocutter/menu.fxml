@@ -32,7 +32,7 @@
                   <MenuItem mnemonicParsing="false" text="Open" onAction="#handleImportButtonAction" />
                   <SeparatorMenuItem />
                   <MenuItem mnemonicParsing="false" text="Import Trim Recipe..." onAction="#handleImportRecipe" />
-                  <MenuItem mnemonicParsing="false" text="Export Trim Recipe..." onAction="#handleExportRecipe" />
+                  <MenuItem mnemonicParsing="false" text="Publish to TrimDB / Export Recipe..." onAction="#handleExportRecipe" />
                   <MenuItem fx:id="nonDestructiveExportMenuItem" mnemonicParsing="false" text="Non-Destructive Export (EDL / Jellyfin / MKV XML)..." onAction="#handleNonDestructiveExport" />
                   <MenuItem mnemonicParsing="false" text="Close" />
                </Menu>

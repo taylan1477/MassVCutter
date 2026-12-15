@@ -823,9 +823,7 @@ public class MainController {
                             }
                             Map<String, SeriesMetadata> options = new LinkedHashMap<>();
                             for (SeriesMetadata m : matches) {
-                                String epsLabel = m.episodes() != null ? m.episodes() + " eps" : "? eps";
-                                String label = m.bestTitle() + " (" + epsLabel + ") [MAL #" + m.malId() + "]";
-                                options.putIfAbsent(label, m);
+                                options.putIfAbsent(m.pickerLabel(), m);
                             }
                             List<String> labels = List.copyOf(options.keySet());
                             ChoiceDialog<String> picker = new ChoiceDialog<>(labels.get(0), labels);
@@ -953,13 +951,54 @@ public class MainController {
     }
 
     private void promptAutoSubmitRecipe(int detectedCount) {
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
-                "Detected intro/outro markers for " + detectedCount
-                        + " video(s). Would you like to export or share this recipe to TrimDB?",
-                ButtonType.YES, ButtonType.NO);
-        confirm.setTitle("Share Trim Recipe?");
+        AppSettings settings = AppSettings.getInstance();
+        if (settings.isSuppressTrimDbPrompt()) {
+            return;
+        }
+        boolean loggedIn = settings.isLoggedIn();
+        ButtonType actionBtn = new ButtonType(
+                loggedIn ? "Add to TrimDB" : "Sign In & Add to TrimDB",
+                ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancelBtn = new ButtonType("Not Now", ButtonBar.ButtonData.CANCEL_CLOSE);
+
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+        confirm.setTitle(loggedIn ? "Add to TrimDB?" : "Sign In & Add to TrimDB?");
         confirm.setHeaderText(null);
-        confirm.showAndWait().filter(btn -> btn == ButtonType.YES).ifPresent(btn -> handleExportRecipe());
+        confirm.getButtonTypes().setAll(actionBtn, cancelBtn);
+        if (menuBar != null && menuBar.getScene() != null) {
+            confirm.initOwner(menuBar.getScene().getWindow());
+        }
+
+        String msgText = loggedIn
+                ? "Detected intro/outro markers for " + detectedCount + " video(s). Would you like to add this recipe to TrimDB?"
+                : "Detected intro/outro markers for " + detectedCount + " video(s). Would you like to sign in and add this recipe to TrimDB?";
+        Label messageLabel = new Label(msgText);
+        messageLabel.setWrapText(true);
+        CheckBox dontAskAgainBox = new CheckBox("Don't ask me again");
+        VBox box = new VBox(10, messageLabel, dontAskAgainBox);
+        box.setPadding(new Insets(6, 4, 2, 4));
+        confirm.getDialogPane().setContent(box);
+        confirm.getDialogPane().setPrefWidth(420);
+        var cssUrl = getClass().getResource("/io/github/taylan1477/massvideocutter/css/style.css");
+        if (cssUrl != null) {
+            confirm.getDialogPane().getStylesheets().add(cssUrl.toExternalForm());
+        }
+
+        Optional<ButtonType> choice = confirm.showAndWait();
+        if (dontAskAgainBox.isSelected()) {
+            settings.setSuppressTrimDbPrompt(true);
+            settings.save();
+        }
+        if (choice.isPresent() && choice.get() == actionBtn) {
+            if (loggedIn) {
+                handleExportRecipe();
+            } else {
+                openProfileHub(0);
+                if (AppSettings.getInstance().isLoggedIn()) {
+                    handleExportRecipe();
+                }
+            }
+        }
     }
 
     @FXML

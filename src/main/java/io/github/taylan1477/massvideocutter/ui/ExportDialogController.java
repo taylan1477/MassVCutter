@@ -11,13 +11,16 @@ import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.stage.Stage;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class ExportDialogController {
@@ -28,10 +31,11 @@ public class ExportDialogController {
     @FXML private Label statsLabel;
     @FXML private Label metadataStatusLabel;
     @FXML private Button autoFillMetadataButton;
-    @FXML private CheckBox uploadCheckBox;
+    @FXML private CheckBox exportJsonCheckBox;
 
     private boolean confirmed = false;
-    private boolean uploadRequested = false;
+    private boolean exportJsonRequested = false;
+    private int episodeCount = 0;
     private TrimRecipe generatedRecipe;
 
     public void initData(Map<File, VolumeAnalyzer.IntroOutroResult> detectionResults) {
@@ -68,12 +72,27 @@ public class ExportDialogController {
         }
 
         generatedRecipe.setEpisodes(episodes);
-        statsLabel.setText("Episodes to export: " + episodes.size() + "\nFormat: JSON");
+        episodeCount = episodes.size();
+        updateStatsLabel();
 
         String savedName = AppSettings.getInstance().getUserDisplayName();
         if (savedName != null && !savedName.isBlank() && contributorField != null) {
             contributorField.setText(savedName);
         }
+    }
+
+    @FXML
+    private void handleExportJsonToggle() {
+        updateStatsLabel();
+    }
+
+    private void updateStatsLabel() {
+        if (statsLabel == null) {
+            return;
+        }
+        boolean alsoJson = exportJsonCheckBox != null && exportJsonCheckBox.isSelected();
+        String destination = alsoJson ? "TrimDB (Online) + Local JSON" : "TrimDB (Online)";
+        statsLabel.setText("Episodes ready: " + episodeCount + "\nDestination: " + destination);
     }
 
     @FXML
@@ -91,26 +110,41 @@ public class ExportDialogController {
         Thread worker = new Thread(() -> {
             try {
                 AnimeMetadataClient client = new AnimeMetadataClient();
-                List<SeriesMetadata> matches = client.searchBest(query, 1);
+                List<SeriesMetadata> matches = client.searchBest(query, 8);
                 Platform.runLater(() -> {
                     if (autoFillMetadataButton != null) autoFillMetadataButton.setDisable(false);
                     if (matches.isEmpty()) {
                         if (metadataStatusLabel != null) metadataStatusLabel.setText("No matching anime found.");
                         return;
                     }
-                    SeriesMetadata best = matches.get(0);
-                    if (!best.bestTitle().isBlank()) {
-                        seriesNameField.setText(best.bestTitle());
+                    if (matches.size() == 1) {
+                        applySelectedMetadata(matches.get(0));
+                        return;
                     }
-                    if (descriptionField.getText().trim().isEmpty()) {
-                        String epInfo = best.episodes() != null ? best.episodes() + " eps" : "";
-                        String desc = best.description() != null ? best.description().replaceAll("<[^>]+>", "").trim() : "";
-                        if (desc.length() > 140) desc = desc.substring(0, 137) + "...";
-                        descriptionField.setText((epInfo.isEmpty() ? "" : epInfo + " - ") + desc);
+
+                    Map<String, SeriesMetadata> options = new LinkedHashMap<>();
+                    for (SeriesMetadata match : matches) {
+                        options.putIfAbsent(match.pickerLabel(), match);
                     }
-                    if (metadataStatusLabel != null) {
-                        metadataStatusLabel.setText("Filled from " + best.source().toUpperCase() + ": " + best.bestTitle());
+                    List<String> labels = List.copyOf(options.keySet());
+                    if (labels.size() == 1) {
+                        applySelectedMetadata(options.get(labels.get(0)));
+                        return;
                     }
+
+                    ChoiceDialog<String> picker = new ChoiceDialog<>(labels.get(0), labels);
+                    picker.setTitle("Select Anime Version");
+                    picker.setHeaderText("Multiple versions matched '" + query + "'. Choose the exact series:");
+                    picker.setContentText("Version:");
+                    if (seriesNameField.getScene() != null) {
+                        picker.initOwner(seriesNameField.getScene().getWindow());
+                    }
+                    picker.showAndWait().ifPresent(chosenLabel -> {
+                        SeriesMetadata chosen = options.get(chosenLabel);
+                        if (chosen != null) {
+                            applySelectedMetadata(chosen);
+                        }
+                    });
                 });
             } catch (Exception ex) {
                 Platform.runLater(() -> {
@@ -121,6 +155,21 @@ public class ExportDialogController {
         }, "anime-metadata-lookup");
         worker.setDaemon(true);
         worker.start();
+    }
+
+    private void applySelectedMetadata(SeriesMetadata chosen) {
+        String versionedTitle = chosen.titledWithVersion();
+        if (!versionedTitle.isBlank()) {
+            seriesNameField.setText(versionedTitle);
+        }
+        String epInfo = chosen.episodes() != null ? chosen.episodes() + " eps" : "";
+        String desc = chosen.description() != null ? chosen.description().replaceAll("<[^>]+>", "").trim() : "";
+        if (desc.length() > 140) desc = desc.substring(0, 137) + "...";
+        descriptionField.setText((epInfo.isEmpty() ? "" : epInfo + " - ") + desc);
+
+        if (metadataStatusLabel != null) {
+            metadataStatusLabel.setText("Filled from " + chosen.source().toUpperCase(Locale.ROOT) + ": " + versionedTitle);
+        }
     }
 
     @FXML
@@ -135,7 +184,7 @@ public class ExportDialogController {
         generatedRecipe.setContributor(contributorField.getText().trim().isEmpty() ? "Anonymous" : contributorField.getText().trim());
 
         confirmed = true;
-        uploadRequested = uploadCheckBox != null && uploadCheckBox.isSelected();
+        exportJsonRequested = exportJsonCheckBox != null && exportJsonCheckBox.isSelected();
         closeDialog();
     }
 
@@ -152,5 +201,5 @@ public class ExportDialogController {
 
     public boolean isConfirmed() { return confirmed; }
     public TrimRecipe getRecipe() { return generatedRecipe; }
-    public boolean isUploadRequested() { return uploadRequested; }
+    public boolean isExportJsonRequested() { return exportJsonRequested; }
 }

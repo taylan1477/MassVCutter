@@ -10,27 +10,27 @@
 <?import javafx.scene.layout.VBox?>
 <?import javafx.scene.text.Font?>
 
-<VBox spacing="16" prefWidth="440" xmlns="http://javafx.com/javafx/23" xmlns:fx="http://javafx.com/fxml/1"
+<VBox spacing="16" prefWidth="460" xmlns="http://javafx.com/javafx/23" xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="io.github.taylan1477.massvideocutter.ui.ExportDialogController">
     <padding>
         <Insets top="20" right="20" bottom="20" left="20" />
     </padding>
 
     <!-- Title -->
-    <Label text="&#128230; Export Trim Recipe" styleClass="settings-title">
+    <Label text="&#127760; Publish to TrimDB" styleClass="settings-title">
         <font><Font size="18.0" /></font>
     </Label>
 
-    <Label text="Export your intro/outro detection results to share with others."
+    <Label text="Share your detected intro/outro markers with the TrimDB community."
            wrapText="true" styleClass="settings-hint" />
 
     <Separator />
 
-    <!-- Series Name + AniList Auto-Fill -->
+    <!-- Series Name + AniList/MAL Auto-Fill -->
     <VBox spacing="4">
         <Label text="SERIES NAME" styleClass="section-label" />
         <HBox spacing="8" alignment="CENTER_LEFT">
-            <TextField fx:id="seriesNameField" HBox.hgrow="ALWAYS" promptText="e.g. One Piece, Naruto, etc." />
+            <TextField fx:id="seriesNameField" HBox.hgrow="ALWAYS" promptText="e.g. Hunter x Hunter (2011)" />
             <Button fx:id="autoFillMetadataButton" text="Auto-Fill" onAction="#handleAutoFillMetadata" prefHeight="28" />
         </HBox>
         <Label fx:id="metadataStatusLabel" text="" wrapText="true" styleClass="settings-hint" />
@@ -50,16 +50,16 @@
 
     <!-- Stats summary -->
     <VBox spacing="4" style="-fx-background-color: #252525; -fx-padding: 10; -fx-background-radius: 6; -fx-border-color: #333333; -fx-border-radius: 6;">
-        <Label fx:id="statsLabel" text="Episodes to export: 0" style="-fx-text-fill: #cccccc;" />
+        <Label fx:id="statsLabel" text="Episodes ready: 0" style="-fx-text-fill: #cccccc;" />
     </VBox>
 
-    <CheckBox fx:id="uploadCheckBox" text="Also upload to TrimDB (Online)" />
+    <CheckBox fx:id="exportJsonCheckBox" text="Also export as local JSON (.trimrecipe)" onAction="#handleExportJsonToggle" />
 
     <Separator />
 
-    <!-- Save/Cancel -->
+    <!-- Publish/Cancel -->
     <HBox spacing="10" alignment="CENTER_RIGHT">
-        <Button text="Export JSON..." onAction="#handleExport" styleClass="action-button" prefHeight="34" />
+        <Button text="Upload to TrimDB" onAction="#handleExport" styleClass="action-button" prefHeight="34" />
         <Button text="Cancel" onAction="#handleCancel" prefWidth="80" prefHeight="34" />
     </HBox>
 </VBox>

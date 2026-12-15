@@ -33,7 +33,7 @@ public class AnimeMetadataClient {
 
     private static final String MAL_CLIENT_ID_ENV = "MAL_CLIENT_ID";
     private static final String MAL_CLIENT_ID_HEADER = "X-MAL-CLIENT-ID";
-    private static final String MAL_FIELDS = "num_episodes,synopsis,main_picture,alternative_titles";
+    private static final String MAL_FIELDS = "num_episodes,synopsis,main_picture,alternative_titles,start_date";
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
@@ -44,6 +44,10 @@ public class AnimeMetadataClient {
                 media(search: $search, type: ANIME, sort: [SEARCH_MATCH, POPULARITY_DESC]) {
                   id
                   idMal
+                  seasonYear
+                  startDate {
+                    year
+                  }
                   title {
                     english
                     romaji
@@ -292,6 +296,12 @@ public class AnimeMetadataClient {
         String titleEnglish = nullableText(titleNode.path("english"));
         String titleRomaji = nullableText(titleNode.path("romaji"));
         Integer episodes = media.hasNonNull("episodes") ? media.get("episodes").asInt() : null;
+        Integer releaseYear = null;
+        if (media.hasNonNull("seasonYear") && media.get("seasonYear").asInt(0) > 0) {
+            releaseYear = media.get("seasonYear").asInt();
+        } else if (media.path("startDate").hasNonNull("year") && media.path("startDate").get("year").asInt(0) > 0) {
+            releaseYear = media.path("startDate").get("year").asInt();
+        }
         String description = nullableText(media.path("description"));
 
         JsonNode coverNode = media.path("coverImage");
@@ -308,7 +318,8 @@ public class AnimeMetadataClient {
                 episodes,
                 description,
                 coverImageUrl,
-                malId
+                malId,
+                releaseYear
         );
     }
 
@@ -335,6 +346,7 @@ public class AnimeMetadataClient {
             String titleEnglish = nullableText(node.path("alternative_titles").path("en"));
             String titleRomaji = nullableText(node.path("title"));
             Integer episodes = node.hasNonNull("num_episodes") ? node.get("num_episodes").asInt() : null;
+            Integer releaseYear = parseYearPrefix(nullableText(node.path("start_date")));
             String description = nullableText(node.path("synopsis"));
 
             JsonNode pictureNode = node.path("main_picture");
@@ -350,10 +362,24 @@ public class AnimeMetadataClient {
                     titleRomaji,
                     episodes,
                     description,
-                    coverImageUrl
+                    coverImageUrl,
+                    id,
+                    releaseYear
             ));
         }
         return List.copyOf(results);
+    }
+
+    private static Integer parseYearPrefix(String dateStr) {
+        if (dateStr == null || dateStr.length() < 4) {
+            return null;
+        }
+        try {
+            int yr = Integer.parseInt(dateStr.substring(0, 4));
+            return yr > 1900 ? yr : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private static String nullableText(JsonNode node) {

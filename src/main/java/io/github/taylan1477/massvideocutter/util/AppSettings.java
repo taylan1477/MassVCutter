@@ -39,6 +39,7 @@ public class AppSettings {
     private String language = "en";
     private String malClientId = "";
     private boolean smartCutEnabled = true;
+    private boolean suppressTrimDbPrompt = false;
 
     private AppSettings() {}
 
@@ -102,7 +103,8 @@ public class AppSettings {
                     userEmail,
                     language,
                     malClientId,
-                    smartCutEnabled
+                    smartCutEnabled,
+                    suppressTrimDbPrompt
             );
             MAPPER.writeValue(configFile.toFile(), data);
             logger.info("Settings saved to: {}", configFile);
@@ -133,6 +135,7 @@ public class AppSettings {
                 setLanguage(data.language);
                 setMalClientId(data.malClientId);
                 setSmartCutEnabled(data.smartCutEnabled);
+                setSuppressTrimDbPrompt(data.suppressTrimDbPrompt);
             }
             logger.info("Settings loaded from: {}", configFile);
         } catch (IOException e) {
@@ -187,6 +190,9 @@ public class AppSettings {
     public boolean isSmartCutEnabled() { return smartCutEnabled; }
     public void setSmartCutEnabled(boolean smartCutEnabled) { this.smartCutEnabled = smartCutEnabled; }
 
+    public boolean isSuppressTrimDbPrompt() { return suppressTrimDbPrompt; }
+    public void setSuppressTrimDbPrompt(boolean suppressTrimDbPrompt) { this.suppressTrimDbPrompt = suppressTrimDbPrompt; }
+
     @JsonIgnoreProperties(ignoreUnknown = true)
     private static class SettingsData {
         public String outputDirectory = "";
@@ -199,12 +205,13 @@ public class AppSettings {
         public String language = "en";
         public String malClientId = "";
         public boolean smartCutEnabled = true;
+        public boolean suppressTrimDbPrompt = false;
 
         public SettingsData() {}
 
         SettingsData(String outputDirectory, String ffmpegPath, String lastOpenedDirectory,
                      String trimDbBaseUrl, String authToken, String userDisplayName, String userEmail,
-                     String language, String malClientId, boolean smartCutEnabled) {
+                     String language, String malClientId, boolean smartCutEnabled, boolean suppressTrimDbPrompt) {
             this.outputDirectory = outputDirectory;
             this.ffmpegPath = ffmpegPath;
             this.lastOpenedDirectory = lastOpenedDirectory;
@@ -215,6 +222,7 @@ public class AppSettings {
             this.language = language;
             this.malClientId = malClientId;
             this.smartCutEnabled = smartCutEnabled;
+            this.suppressTrimDbPrompt = suppressTrimDbPrompt;
         }
     }
 }
