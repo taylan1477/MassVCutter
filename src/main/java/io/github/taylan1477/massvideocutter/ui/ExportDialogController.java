@@ -4,6 +4,7 @@ import io.github.taylan1477.massvideocutter.core.VolumeAnalyzer;
 import io.github.taylan1477.massvideocutter.core.metadata.AnimeMetadataClient;
 import io.github.taylan1477.massvideocutter.core.metadata.SeriesMetadata;
 import io.github.taylan1477.massvideocutter.core.trimdb.EpisodeMatcher;
+import io.github.taylan1477.massvideocutter.core.trimdb.TrimDbApiClient;
 import io.github.taylan1477.massvideocutter.model.EpisodeTrim;
 import io.github.taylan1477.massvideocutter.model.TrimRecipe;
 import io.github.taylan1477.massvideocutter.util.AppSettings;
@@ -12,12 +13,15 @@ import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceDialog;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -25,18 +29,28 @@ import java.util.Map;
 
 public class ExportDialogController {
 
+    private static final String CREATE_NEW_LABEL = "+ Create New Recipe";
+
     @FXML private TextField seriesNameField;
     @FXML private TextField descriptionField;
-    @FXML private TextField contributorField;
+    @FXML private VBox targetRecipeBox;
+    @FXML private ComboBox<String> targetRecipeCombo;
     @FXML private Label statsLabel;
     @FXML private Label metadataStatusLabel;
     @FXML private Button autoFillMetadataButton;
     @FXML private CheckBox exportJsonCheckBox;
+    @FXML private Button publishButton;
 
     private boolean confirmed = false;
     private boolean exportJsonRequested = false;
     private int episodeCount = 0;
     private TrimRecipe generatedRecipe;
+    private List<TrimDbApiClient.RecipeSummary> ownRecipes = List.of();
+    private final Map<String, TrimDbApiClient.RecipeSummary> labelToRecipe = new LinkedHashMap<>();
+    private Long targetRecipeId = null;
+    private TrimDbApiClient.RecipeSummary selectedTargetRecipe = null;
+    private boolean userChoseTargetManually = false;
+    private boolean updatingTargetCombo = false;
 
     public void initData(Map<File, VolumeAnalyzer.IntroOutroResult> detectionResults) {
         generatedRecipe = new TrimRecipe();
@@ -75,10 +89,127 @@ public class ExportDialogController {
         episodeCount = episodes.size();
         updateStatsLabel();
 
-        String savedName = AppSettings.getInstance().getUserDisplayName();
-        if (savedName != null && !savedName.isBlank() && contributorField != null) {
-            contributorField.setText(savedName);
+        if (seriesNameField != null) {
+            seriesNameField.textProperty().addListener((obs, oldVal, newVal) -> {
+                if (!userChoseTargetManually) {
+                    autoMatchTargetRecipe(newVal);
+                }
+            });
         }
+        loadOwnRecipesAsync();
+    }
+
+    private void loadOwnRecipesAsync() {
+        if (!AppSettings.getInstance().isLoggedIn() || targetRecipeCombo == null) {
+            return;
+        }
+        Thread worker = new Thread(() -> {
+            try {
+                TrimDbApiClient client = new TrimDbApiClient();
+                TrimDbApiClient.UserProfile me = client.getCurrentUser();
+                if (me == null || me.id() == null) {
+                    return;
+                }
+                TrimDbApiClient.PublicProfile profile = client.getPublicProfile(me.id());
+                if (profile == null || profile.recipes().isEmpty()) {
+                    return;
+                }
+                List<TrimDbApiClient.RecipeSummary> loaded = profile.recipes();
+                Platform.runLater(() -> {
+                    ownRecipes = loaded;
+                    labelToRecipe.clear();
+                    List<String> items = new ArrayList<>();
+                    items.add(CREATE_NEW_LABEL);
+                    for (TrimDbApiClient.RecipeSummary r : loaded) {
+                        String label = String.format(Locale.US, "Append to: %s (v%d, %d eps) [#%d]",
+                                r.series(), r.version(), r.episodeCount(), r.id());
+                        labelToRecipe.put(label, r);
+                        items.add(label);
+                    }
+                    updatingTargetCombo = true;
+                    try {
+                        targetRecipeCombo.getItems().setAll(items);
+                        targetRecipeCombo.getSelectionModel().select(CREATE_NEW_LABEL);
+                    } finally {
+                        updatingTargetCombo = false;
+                    }
+                    if (targetRecipeBox != null) {
+                        targetRecipeBox.setVisible(true);
+                        targetRecipeBox.setManaged(true);
+                    }
+                    if (!userChoseTargetManually && seriesNameField != null) {
+                        autoMatchTargetRecipe(seriesNameField.getText());
+                    }
+                    updateStatsLabel();
+                });
+            } catch (Exception ignored) {
+                // Target selector stays hidden when offline or unauthenticated
+            }
+        }, "export-own-recipes-lookup");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private void autoMatchTargetRecipe(String seriesText) {
+        if (targetRecipeCombo == null || ownRecipes.isEmpty()) {
+            return;
+        }
+        String query = seriesText != null ? seriesText.trim() : "";
+        String matchedLabel = CREATE_NEW_LABEL;
+        if (!query.isEmpty()) {
+            TrimDbApiClient.RecipeSummary best = ownRecipes.stream()
+                    .filter(r -> r.series() != null && r.series().trim().equalsIgnoreCase(query))
+                    .max(Comparator.comparingInt(TrimDbApiClient.RecipeSummary::episodeCount)
+                            .thenComparingInt(TrimDbApiClient.RecipeSummary::version))
+                    .orElse(null);
+            if (best != null) {
+                for (Map.Entry<String, TrimDbApiClient.RecipeSummary> entry : labelToRecipe.entrySet()) {
+                    if (entry.getValue().id().equals(best.id())) {
+                        matchedLabel = entry.getKey();
+                        break;
+                    }
+                }
+            }
+        }
+        updatingTargetCombo = true;
+        try {
+            targetRecipeCombo.getSelectionModel().select(matchedLabel);
+        } finally {
+            updatingTargetCombo = false;
+        }
+        applyTargetSelection(matchedLabel);
+    }
+
+    @FXML
+    private void handleTargetRecipeChanged() {
+        if (!updatingTargetCombo) {
+            userChoseTargetManually = true;
+        }
+        String selectedLabel = targetRecipeCombo != null ? targetRecipeCombo.getValue() : CREATE_NEW_LABEL;
+        applyTargetSelection(selectedLabel);
+    }
+
+    private void applyTargetSelection(String selectedLabel) {
+        selectedTargetRecipe = selectedLabel != null ? labelToRecipe.get(selectedLabel) : null;
+        targetRecipeId = selectedTargetRecipe != null ? selectedTargetRecipe.id() : null;
+
+        if (selectedTargetRecipe != null) {
+            if (seriesNameField != null && seriesNameField.getText().trim().isEmpty()
+                    && selectedTargetRecipe.series() != null) {
+                seriesNameField.setText(selectedTargetRecipe.series());
+            }
+            if (descriptionField != null && descriptionField.getText().trim().isEmpty()
+                    && selectedTargetRecipe.description() != null) {
+                descriptionField.setText(selectedTargetRecipe.description());
+            }
+        }
+
+        if (publishButton != null) {
+            publishButton.setText(selectedTargetRecipe != null
+                    ? "Append & Update (v" + (selectedTargetRecipe.version() + 1) + ")"
+                    : "Upload to TrimDB");
+        }
+        updateStatsLabel();
     }
 
     @FXML
@@ -91,7 +222,11 @@ public class ExportDialogController {
             return;
         }
         boolean alsoJson = exportJsonCheckBox != null && exportJsonCheckBox.isSelected();
-        String destination = alsoJson ? "TrimDB (Online) + Local JSON" : "TrimDB (Online)";
+        String baseDest = selectedTargetRecipe != null
+                ? String.format(Locale.US, "Append to existing recipe v%d -> v%d",
+                        selectedTargetRecipe.version(), selectedTargetRecipe.version() + 1)
+                : "TrimDB (Online)";
+        String destination = alsoJson ? baseDest + " + Local JSON" : baseDest;
         statsLabel.setText("Episodes ready: " + episodeCount + "\nDestination: " + destination);
     }
 
@@ -110,7 +245,7 @@ public class ExportDialogController {
         Thread worker = new Thread(() -> {
             try {
                 AnimeMetadataClient client = new AnimeMetadataClient();
-                List<SeriesMetadata> matches = client.searchBest(query, 8);
+                List<SeriesMetadata> matches = client.searchBest(query, 10);
                 Platform.runLater(() -> {
                     if (autoFillMetadataButton != null) autoFillMetadataButton.setDisable(false);
                     if (matches.isEmpty()) {
@@ -181,7 +316,9 @@ public class ExportDialogController {
 
         generatedRecipe.setSeries(seriesNameField.getText().trim());
         generatedRecipe.setDescription(descriptionField.getText().trim());
-        generatedRecipe.setContributor(contributorField.getText().trim().isEmpty() ? "Anonymous" : contributorField.getText().trim());
+        String displayName = AppSettings.getInstance().getUserDisplayName();
+        String contributor = (displayName != null && !displayName.isBlank()) ? displayName.trim() : "Anonymous";
+        generatedRecipe.setContributor(contributor);
 
         confirmed = true;
         exportJsonRequested = exportJsonCheckBox != null && exportJsonCheckBox.isSelected();
@@ -202,4 +339,5 @@ public class ExportDialogController {
     public boolean isConfirmed() { return confirmed; }
     public TrimRecipe getRecipe() { return generatedRecipe; }
     public boolean isExportJsonRequested() { return exportJsonRequested; }
+    public Long getTargetRecipeId() { return targetRecipeId; }
 }

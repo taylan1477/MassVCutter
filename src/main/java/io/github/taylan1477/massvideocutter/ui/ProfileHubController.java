@@ -9,19 +9,25 @@ import io.github.taylan1477.massvideocutter.core.trimdb.TrimDbApiClient.RecipeSu
 import io.github.taylan1477.massvideocutter.model.TrimRecipe;
 import io.github.taylan1477.massvideocutter.util.AppSettings;
 import javafx.application.Platform;
+import javafx.collections.ListChangeListener;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ProgressIndicator;
+import javafx.scene.control.SelectionMode;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
@@ -29,6 +35,7 @@ import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -39,9 +46,12 @@ import javafx.stage.Stage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Controller for the unified TrimDB Community Hub dialog
@@ -82,6 +92,7 @@ public class ProfileHubController {
     @FXML private Label statDownloadsValue;
     @FXML private Label statVideosValue;
     @FXML private Label statTimeSavedValue;
+    @FXML private Button btnMergeSelected;
     @FXML private ListView<RecipeSummary> myRecipesListView;
 
     // Leaderboard Tab
@@ -122,6 +133,9 @@ public class ProfileHubController {
     @FXML
     public void initialize() {
         configureRecipeListView(myRecipesListView, true);
+        myRecipesListView.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
+        myRecipesListView.getSelectionModel().getSelectedItems().addListener(
+                (ListChangeListener<RecipeSummary>) change -> updateMergeButtonState());
         configureRecipeListView(pubRecipesListView, false);
         configureLeaderboardListView();
 
@@ -259,6 +273,140 @@ public class ProfileHubController {
             logger.error("Failed to open Edit Profile dialog", ex);
             statusLabel.setText("Could not open Edit Profile dialog.");
         }
+    }
+
+    private void updateMergeButtonState() {
+        if (btnMergeSelected == null || myRecipesListView == null) {
+            return;
+        }
+        long selectedCount = myRecipesListView.getSelectionModel().getSelectedItems().stream()
+                .filter(Objects::nonNull)
+                .count();
+        btnMergeSelected.setDisable(selectedCount < 2);
+        btnMergeSelected.setText(selectedCount >= 2 ? "Merge Selected (" + selectedCount + ")" : "Merge Selected");
+    }
+
+    @FXML
+    private void handleMergeSelected() {
+        if (myRecipesListView == null) {
+            return;
+        }
+        List<RecipeSummary> selected = myRecipesListView.getSelectionModel().getSelectedItems().stream()
+                .filter(item -> item != null && item.id() != null)
+                .toList();
+        if (selected.size() < 2) {
+            statusLabel.setText("Select at least 2 recipes to merge.");
+            return;
+        }
+
+        String defaultSeries = selected.stream()
+                .map(RecipeSummary::series)
+                .filter(s -> s != null && !s.isBlank())
+                .findFirst()
+                .orElse("");
+        String defaultDescription = selected.stream()
+                .map(RecipeSummary::description)
+                .filter(s -> s != null && !s.isBlank())
+                .findFirst()
+                .orElse("");
+
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Merge Recipes");
+        dialog.setHeaderText("Merge " + selected.size() + " selected recipes into a single combined recipe:");
+        if (btnMergeSelected != null && btnMergeSelected.getScene() != null) {
+            dialog.initOwner(btnMergeSelected.getScene().getWindow());
+        }
+        if (dialog.getDialogPane() != null) {
+            dialog.getDialogPane().getStylesheets().add(
+                    Objects.requireNonNull(getClass().getResource(STYLE_CSS)).toExternalForm());
+        }
+
+        ButtonType mergeBtnType = new ButtonType("Merge", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(mergeBtnType, ButtonType.CANCEL);
+
+        GridPane grid = new GridPane();
+        grid.setHgap(10);
+        grid.setVgap(10);
+        grid.setPadding(new Insets(12, 10, 6, 10));
+
+        TextField seriesInput = new TextField(defaultSeries);
+        seriesInput.setPrefWidth(320);
+        TextField descInput = new TextField(defaultDescription);
+        descInput.setPrefWidth(320);
+        CheckBox deleteOriginalsCheck = new CheckBox(
+                "Delete original " + selected.size() + " recipes after merging");
+        deleteOriginalsCheck.setSelected(true);
+
+        grid.add(new Label("Series Name:"), 0, 0);
+        grid.add(seriesInput, 1, 0);
+        grid.add(new Label("Description:"), 0, 1);
+        grid.add(descInput, 1, 1);
+        grid.add(deleteOriginalsCheck, 1, 2);
+
+        dialog.getDialogPane().setContent(grid);
+        Button okBtn = (Button) dialog.getDialogPane().lookupButton(mergeBtnType);
+        okBtn.setDisable(seriesInput.getText().trim().isEmpty());
+        seriesInput.textProperty().addListener((obs, oldV, newV) ->
+                okBtn.setDisable(newV == null || newV.trim().isEmpty()));
+
+        dialog.showAndWait().filter(bt -> bt == mergeBtnType).ifPresent(bt -> {
+            String targetSeries = seriesInput.getText().trim();
+            String targetDesc = descInput.getText() != null ? descInput.getText().trim() : "";
+            boolean deleteOriginals = deleteOriginalsCheck.isSelected();
+
+            Set<Long> uniqueIds = new LinkedHashSet<>();
+            for (RecipeSummary item : selected) {
+                if (item.id() != null) {
+                    uniqueIds.add(item.id());
+                }
+            }
+            List<Long> sourceIds = new ArrayList<>(uniqueIds);
+            if (sourceIds.size() < 2) {
+                statusLabel.setText("Select at least 2 distinct recipes to merge.");
+                return;
+            }
+
+            setBusy(true, "Merging " + sourceIds.size() + " recipes...");
+            Thread worker = new Thread(() -> {
+                try {
+                    TrimDbApiClient client = new TrimDbApiClient();
+                    TrimRecipe merged = client.mergeRecipes(sourceIds, targetSeries, targetDesc);
+                    int deleteFailures = 0;
+                    if (deleteOriginals && merged != null) {
+                        for (Long srcId : sourceIds) {
+                            if (Objects.equals(srcId, merged.getId())) {
+                                continue;
+                            }
+                            try {
+                                client.deleteRecipe(srcId);
+                            } catch (Exception delEx) {
+                                logger.warn("Failed to delete original recipe #{} after merge: {}", srcId, delEx.getMessage());
+                                deleteFailures++;
+                            }
+                        }
+                    }
+                    final int finalDeleteFailures = deleteFailures;
+                    Platform.runLater(() -> {
+                        authOrProfileChanged = true;
+                        String msg = merged != null
+                                ? String.format(Locale.US, "Merged into '%s' (%d eps)!",
+                                        merged.getSeries(), merged.getEpisodeCount())
+                                : "Recipes merged!";
+                        if (finalDeleteFailures > 0) {
+                            msg += " (" + finalDeleteFailures + " original delete failed)";
+                        }
+                        setBusy(false, msg);
+                        loadOwnProfileAsync();
+                        loadLeaderboardAsync();
+                    });
+                } catch (Exception ex) {
+                    logger.error("Failed to merge selected recipes", ex);
+                    Platform.runLater(() -> setBusy(false, "Merge failed: " + ex.getMessage()));
+                }
+            }, "trimdb-hub-merge-recipes");
+            worker.setDaemon(true);
+            worker.start();
+        });
     }
 
     @FXML

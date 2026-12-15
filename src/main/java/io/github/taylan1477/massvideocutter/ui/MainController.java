@@ -806,7 +806,7 @@ public class MainController {
                     }
                     infoLabel.setText("Searching anime matches for '" + query + "'...");
                     Thread lookupThread = new Thread(() -> {
-                        List<SeriesMetadata> matches = new AnimeMetadataClient().searchBest(query, 5).stream()
+                        List<SeriesMetadata> matches = new AnimeMetadataClient().searchBest(query, 10).stream()
                                 .filter(m -> m.malId() != null && m.malId() > 0L)
                                 .toList();
                         Platform.runLater(() -> {

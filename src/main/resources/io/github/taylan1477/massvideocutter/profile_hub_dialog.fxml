@@ -111,7 +111,13 @@
                         </VBox>
                     </HBox>
 
-                    <Label text="UPLOADED RECIPES" styleClass="section-label" />
+                    <HBox spacing="8" alignment="CENTER_LEFT">
+                        <Label text="UPLOADED RECIPES" styleClass="section-label" />
+                        <Label text="(Ctrl+Click to select multiple)" styleClass="settings-hint" />
+                        <Region HBox.hgrow="ALWAYS" />
+                        <Button fx:id="btnMergeSelected" text="Merge Selected" onAction="#handleMergeSelected"
+                                disable="true" prefHeight="26" styleClass="action-button-secondary" />
+                    </HBox>
                     <ListView fx:id="myRecipesListView" VBox.vgrow="ALWAYS" />
                 </VBox>
             </StackPane>

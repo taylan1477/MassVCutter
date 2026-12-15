@@ -1,10 +1,13 @@
 import com.sun.net.httpserver.HttpServer;
 import io.github.taylan1477.massvideocutter.core.trimdb.RankProgressHelper;
 import io.github.taylan1477.massvideocutter.core.trimdb.RankProgressHelper.RankProgress;
+import io.github.taylan1477.massvideocutter.core.trimdb.RecipeEpisodeMerger;
 import io.github.taylan1477.massvideocutter.core.trimdb.TrimDbApiClient;
 import io.github.taylan1477.massvideocutter.core.trimdb.TrimDbApiClient.LeaderboardEntry;
 import io.github.taylan1477.massvideocutter.core.trimdb.TrimDbApiClient.PublicProfile;
 import io.github.taylan1477.massvideocutter.core.trimdb.TrimDbApiClient.UserProfile;
+import io.github.taylan1477.massvideocutter.model.EpisodeTrim;
+import io.github.taylan1477.massvideocutter.model.TrimRecipe;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -73,6 +76,8 @@ class ProfileAndLeaderboardTest {
     void trimDbApiClient_handlesPublicProfileUpdateDeleteAndLeaderboards() throws Exception {
         AtomicReference<String> receivedPutAuth = new AtomicReference<>();
         AtomicReference<String> receivedPutBody = new AtomicReference<>();
+        AtomicReference<String> receivedRecipePutAuth = new AtomicReference<>();
+        AtomicReference<String> receivedRecipePutBody = new AtomicReference<>();
         AtomicReference<String> receivedDeleteAuth = new AtomicReference<>();
 
         HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -126,6 +131,27 @@ class ProfileAndLeaderboardTest {
         });
 
         server.createContext("/api/recipes/101", exchange -> {
+            if ("PUT".equals(exchange.getRequestMethod())) {
+                receivedRecipePutAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
+                receivedRecipePutBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                byte[] resp = """
+                        {
+                          "id": 101,
+                          "version": 2,
+                          "series": "Hunter x Hunter (2011)",
+                          "description": "Updated",
+                          "contributor": "Taylan",
+                          "episodeCount": 2,
+                          "episodes": [
+                            {"ep": 1, "duration": 1420.0, "introStart": 10.0, "introEnd": 95.0},
+                            {"ep": 16, "duration": 1425.0, "introStart": 12.0, "introEnd": 100.0}
+                          ]
+                        }
+                        """.getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, resp.length);
+                try (OutputStream os = exchange.getResponseBody()) { os.write(resp); }
+                return;
+            }
             if ("DELETE".equals(exchange.getRequestMethod())) {
                 receivedDeleteAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
                 exchange.sendResponseHeaders(204, -1);
@@ -207,6 +233,24 @@ class ProfileAndLeaderboardTest {
                     () -> client.updateMyProfile("Bad", "", "", ""));
             assertTrue(badEx.getMessage().contains("Invalid avatarUrl"));
 
+            TrimRecipe toUpdate = new TrimRecipe();
+            toUpdate.setSeries("Hunter x Hunter (2011)");
+            toUpdate.setDescription("Updated");
+            EpisodeTrim ep1 = new EpisodeTrim(1, 1420.0);
+            ep1.setIntroStart(10.0);
+            ep1.setIntroEnd(95.0);
+            EpisodeTrim ep16 = new EpisodeTrim(16, 1425.0);
+            ep16.setIntroStart(12.0);
+            ep16.setIntroEnd(100.0);
+            toUpdate.setEpisodes(List.of(ep1, ep16));
+
+            TrimRecipe updatedRecipe = client.updateRecipe(101L, toUpdate, "Added ep 16");
+            assertEquals("Bearer jwt-abc", receivedRecipePutAuth.get());
+            assertTrue(receivedRecipePutBody.get().contains("Added ep 16"));
+            assertNotNull(updatedRecipe);
+            assertEquals(2, updatedRecipe.getVersion());
+            assertEquals(2, updatedRecipe.getEpisodeCount());
+
             assertTrue(client.deleteRecipe(101L));
             assertEquals("Bearer jwt-abc", receivedDeleteAuth.get());
             assertThrows(IOException.class, () -> client.deleteRecipe(999L));
@@ -223,5 +267,34 @@ class ProfileAndLeaderboardTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    void recipeEpisodeMerger_mergesOverridesAndSortsAscending() {
+        EpisodeTrim existingEp1 = new EpisodeTrim(1, 1400.0);
+        existingEp1.setIntroStart(10.0);
+        existingEp1.setIntroEnd(90.0);
+        EpisodeTrim existingEp16 = new EpisodeTrim(16, 1425.0);
+        existingEp16.setIntroStart(12.0);
+        existingEp16.setIntroEnd(100.0);
+
+        EpisodeTrim incomingEp1Override = new EpisodeTrim(1, 1400.0);
+        incomingEp1Override.setIntroStart(12.0);
+        incomingEp1Override.setIntroEnd(102.0);
+        EpisodeTrim incomingEp2 = new EpisodeTrim(2, 1410.0);
+
+        List<EpisodeTrim> merged = RecipeEpisodeMerger.mergeEpisodes(
+                List.of(existingEp16, existingEp1),
+                List.of(incomingEp1Override, incomingEp2)
+        );
+
+        assertEquals(3, merged.size());
+        assertEquals(1, merged.get(0).getEp());
+        assertEquals(12.0, merged.get(0).getIntroStart());
+        assertEquals(102.0, merged.get(0).getIntroEnd());
+        assertEquals(2, merged.get(1).getEp());
+        assertEquals(16, merged.get(2).getEp());
+
+        assertTrue(RecipeEpisodeMerger.mergeEpisodes(null, null).isEmpty());
     }
 }

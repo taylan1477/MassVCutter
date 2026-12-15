@@ -157,6 +157,38 @@ public class TrimDbApiClient {
         return null;
     }
 
+    public TrimRecipe updateRecipe(long recipeId, TrimRecipe recipe, String changeNote) throws IOException, InterruptedException {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("series", recipe.getSeries() != null ? recipe.getSeries().trim() : "");
+        payload.put("description", recipe.getDescription() != null ? recipe.getDescription().trim() : "");
+        payload.put("changeNote", changeNote != null ? changeNote.trim() : "");
+        payload.put("episodes", recipe.getEpisodes());
+
+        String json = mapper.writeValueAsString(payload);
+        HttpRequest request = requestBuilder(baseUrl + "/api/recipes/" + recipeId)
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(json))
+                .build();
+
+        logger.info("TrimDB API PUT: {} ({} episodes)", baseUrl + "/api/recipes/" + recipeId, recipe.getEpisodeCount());
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+
+        if (response.statusCode() == 200) {
+            return mapper.readValue(response.body(), TrimRecipe.class);
+        }
+        if (response.statusCode() == 401) {
+            throw new IOException("Sign in to TrimDB first (TrimDB -> My Profile & Account...)");
+        }
+        if (response.statusCode() == 403) {
+            throw new IOException("You can only update your own recipes.");
+        }
+        if (response.statusCode() == 404) {
+            throw new IOException("Recipe not found.");
+        }
+        throw new IOException(extractServerError(response.statusCode(), response.body(), "Recipe update failed"));
+    }
+
     public void incrementDownload(long id) {
         try {
             HttpRequest request = requestBuilder(baseUrl + "/api/recipes/" + id + "/download")

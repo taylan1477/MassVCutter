@@ -3,11 +3,14 @@ package io.github.taylan1477.massvideocutter.ui;
 import io.github.taylan1477.massvideocutter.core.TrimMethod;
 import io.github.taylan1477.massvideocutter.core.VolumeAnalyzer;
 import io.github.taylan1477.massvideocutter.core.trimdb.RecipeApplicationService;
+import io.github.taylan1477.massvideocutter.core.trimdb.RecipeEpisodeMerger;
 import io.github.taylan1477.massvideocutter.core.trimdb.RecipeManager;
 import io.github.taylan1477.massvideocutter.core.trimdb.TrimDbApiClient;
 import io.github.taylan1477.massvideocutter.core.trimdb.TrimStateStore;
+import io.github.taylan1477.massvideocutter.model.EpisodeTrim;
 import io.github.taylan1477.massvideocutter.model.TrimRecipe;
 import io.github.taylan1477.massvideocutter.model.VideoItem;
+import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
@@ -21,7 +24,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -147,42 +152,82 @@ public class RecipeDialogCoordinator {
 
             if (controller.isConfirmed()) {
                 TrimRecipe recipe = controller.getRecipe();
-                String statusMsg = "";
+                Long targetRecipeId = controller.getTargetRecipeId();
+                boolean exportJson = controller.isExportJsonRequested();
+                Window ownerWindow = fileListView.getScene() != null ? fileListView.getScene().getWindow() : null;
 
-                try {
-                    TrimDbApiClient apiClient = new TrimDbApiClient();
-                    TrimRecipe uploaded = apiClient.uploadRecipe(recipe);
-                    if (uploaded != null) {
-                        statusMsg = "Uploaded '" + recipe.getSeries() + "' to TrimDB!";
-                    } else {
-                        statusMsg = "TrimDB upload failed.";
+                infoLabel.setText(targetRecipeId != null
+                        ? "Updating existing TrimDB recipe..."
+                        : "Uploading recipe to TrimDB...");
+
+                Thread publishThread = new Thread(() -> {
+                    String statusMsg;
+                    try {
+                        TrimDbApiClient apiClient = new TrimDbApiClient();
+                        if (targetRecipeId != null) {
+                            TrimRecipe existing = apiClient.getRecipeById(targetRecipeId);
+                            if (existing == null) {
+                                throw new IOException("Target recipe #" + targetRecipeId + " could not be loaded.");
+                            }
+                            int incomingCount = recipe.getEpisodes() != null ? recipe.getEpisodes().size() : 0;
+                            List<EpisodeTrim> merged = RecipeEpisodeMerger.mergeEpisodes(
+                                    existing.getEpisodes(), recipe.getEpisodes());
+                            recipe.setEpisodes(merged);
+                            if ((recipe.getDescription() == null || recipe.getDescription().isBlank())
+                                    && existing.getDescription() != null && !existing.getDescription().isBlank()) {
+                                recipe.setDescription(existing.getDescription());
+                            }
+                            String changeNote = String.format(Locale.US,
+                                    "Merged %d episode(s) (total: %d)", incomingCount, merged.size());
+                            TrimRecipe updated = apiClient.updateRecipe(targetRecipeId, recipe, changeNote);
+                            statusMsg = String.format(Locale.US, "Updated '%s' to v%d (%d eps)!",
+                                    updated.getSeries(), updated.getVersion(), updated.getEpisodeCount());
+                        } else {
+                            TrimRecipe uploaded = apiClient.uploadRecipe(recipe);
+                            if (uploaded != null) {
+                                statusMsg = "Uploaded '" + recipe.getSeries() + "' to TrimDB!";
+                            } else {
+                                statusMsg = "TrimDB upload failed.";
+                            }
+                        }
+                    } catch (Exception uploadEx) {
+                        logger.error("Failed to publish recipe to TrimDB", uploadEx);
+                        statusMsg = "TrimDB publish failed: " + uploadEx.getMessage();
                     }
-                } catch (Exception uploadEx) {
-                    logger.error("Failed to upload recipe to TrimDB", uploadEx);
-                    statusMsg = "TrimDB upload failed: " + uploadEx.getMessage();
-                }
 
-                if (controller.isExportJsonRequested()) {
-                    FileChooser fileChooser = new FileChooser();
-                    fileChooser.setTitle("Save Trim Recipe (JSON)");
-                    if (lastRecipeDirectory != null && lastRecipeDirectory.exists()) {
-                        fileChooser.setInitialDirectory(lastRecipeDirectory);
-                    }
-                    fileChooser.getExtensionFilters().add(
-                            new FileChooser.ExtensionFilter("Trim Recipe (*.trimrecipe)", "*.trimrecipe"));
-                    fileChooser.setInitialFileName(recipe.getSeries().replaceAll("[^a-zA-Z0-9.-]", "_") + ".trimrecipe");
+                    final String finalStatusMsg = statusMsg;
+                    Platform.runLater(() -> {
+                        String updatedStatus = finalStatusMsg;
+                        if (exportJson) {
+                            try {
+                                FileChooser fileChooser = new FileChooser();
+                                fileChooser.setTitle("Save Trim Recipe (JSON)");
+                                if (lastRecipeDirectory != null && lastRecipeDirectory.exists()) {
+                                    fileChooser.setInitialDirectory(lastRecipeDirectory);
+                                }
+                                fileChooser.getExtensionFilters().add(
+                                        new FileChooser.ExtensionFilter("Trim Recipe (*.trimrecipe)", "*.trimrecipe"));
+                                fileChooser.setInitialFileName(
+                                        recipe.getSeries().replaceAll("[^a-zA-Z0-9.-]", "_") + ".trimrecipe");
 
-                    File dest = fileChooser.showSaveDialog(fileListView.getScene().getWindow());
-                    if (dest != null) {
-                        lastRecipeDirectory = dest.getParentFile();
-                        new RecipeManager().exportRecipe(dest, recipe);
-                        statusMsg = statusMsg.isEmpty()
-                                ? "Local JSON exported!"
-                                : statusMsg + " Also exported local JSON!";
-                    }
-                }
-
-                infoLabel.setText(statusMsg);
+                                File dest = fileChooser.showSaveDialog(ownerWindow);
+                                if (dest != null) {
+                                    lastRecipeDirectory = dest.getParentFile();
+                                    new RecipeManager().exportRecipe(dest, recipe);
+                                    updatedStatus = updatedStatus.isEmpty()
+                                            ? "Local JSON exported!"
+                                            : updatedStatus + " Also exported local JSON!";
+                                }
+                            } catch (Exception jsonEx) {
+                                logger.error("Failed to export local JSON recipe", jsonEx);
+                                updatedStatus = updatedStatus + " (Local JSON export failed: " + jsonEx.getMessage() + ")";
+                            }
+                        }
+                        infoLabel.setText(updatedStatus);
+                    });
+                }, "trimdb-publish-recipe");
+                publishThread.setDaemon(true);
+                publishThread.start();
             }
         } catch (Exception e) {
             logger.error("Failed to export recipe", e);

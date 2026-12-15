@@ -15,6 +15,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +34,7 @@ public class AnimeMetadataClient {
 
     private static final String MAL_CLIENT_ID_ENV = "MAL_CLIENT_ID";
     private static final String MAL_CLIENT_ID_HEADER = "X-MAL-CLIENT-ID";
-    private static final String MAL_FIELDS = "num_episodes,synopsis,main_picture,alternative_titles,start_date";
+    private static final String MAL_FIELDS = "num_episodes,synopsis,main_picture,alternative_titles,start_date,num_list_users";
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
@@ -44,6 +45,7 @@ public class AnimeMetadataClient {
                 media(search: $search, type: ANIME, sort: [SEARCH_MATCH, POPULARITY_DESC]) {
                   id
                   idMal
+                  popularity
                   seasonYear
                   startDate {
                     year
@@ -268,6 +270,7 @@ public class AnimeMetadataClient {
                     results.add(parsed);
                 }
             }
+            sortByPopularityDescending(results);
             return List.copyOf(results);
         }
 
@@ -310,6 +313,10 @@ public class AnimeMetadataClient {
             coverImageUrl = nullableText(coverNode.path("medium"));
         }
 
+        Integer popularity = media.hasNonNull("popularity") && media.get("popularity").asInt(0) > 0
+                ? media.get("popularity").asInt()
+                : null;
+
         return new SeriesMetadata(
                 "anilist",
                 id,
@@ -319,7 +326,8 @@ public class AnimeMetadataClient {
                 description,
                 coverImageUrl,
                 malId,
-                releaseYear
+                releaseYear,
+                popularity
         );
     }
 
@@ -355,6 +363,10 @@ public class AnimeMetadataClient {
                 coverImageUrl = nullableText(pictureNode.path("medium"));
             }
 
+            Integer popularity = node.hasNonNull("num_list_users") && node.get("num_list_users").asInt(0) > 0
+                    ? node.get("num_list_users").asInt()
+                    : null;
+
             results.add(new SeriesMetadata(
                     "mal",
                     id,
@@ -364,10 +376,29 @@ public class AnimeMetadataClient {
                     description,
                     coverImageUrl,
                     id,
-                    releaseYear
+                    releaseYear,
+                    popularity
             ));
         }
+        sortByPopularityDescending(results);
         return List.copyOf(results);
+    }
+
+    private static void sortByPopularityDescending(List<SeriesMetadata> results) {
+        boolean hasAnyPopularity = false;
+        for (SeriesMetadata entry : results) {
+            if (entry.popularity() != null) {
+                hasAnyPopularity = true;
+                break;
+            }
+        }
+        if (!hasAnyPopularity) {
+            return;
+        }
+        results.sort(Comparator.comparing(
+                SeriesMetadata::popularity,
+                Comparator.nullsLast(Comparator.reverseOrder())
+        ));
     }
 
     private static Integer parseYearPrefix(String dateStr) {

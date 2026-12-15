@@ -372,6 +372,89 @@ class AnimeMetadataClientTest {
         assertEquals("Hunter x Hunter (2011)", malResults.get(0).titledWithVersion());
     }
 
+    @Test
+    void sortsResultsByPopularityDescendingForAniListAndMal() {
+        anilistResponseBody = """
+                {
+                  "data": {
+                    "Page": {
+                      "media": [
+                        {
+                          "id": 136,
+                          "idMal": 136,
+                          "popularity": 110000,
+                          "seasonYear": 1999,
+                          "title": { "english": "Hunter x Hunter", "romaji": "HUNTER×HUNTER" },
+                          "episodes": 62
+                        },
+                        {
+                          "id": 138,
+                          "idMal": 138,
+                          "popularity": 45000,
+                          "seasonYear": 2003,
+                          "title": { "english": null, "romaji": "HUNTER×HUNTER: Greed Island" },
+                          "episodes": 8
+                        },
+                        {
+                          "id": 11061,
+                          "idMal": 11061,
+                          "popularity": 750000,
+                          "seasonYear": 2011,
+                          "title": { "english": "Hunter x Hunter (2011)", "romaji": "HUNTER×HUNTER (2011)" },
+                          "episodes": 148
+                        }
+                      ]
+                    }
+                  }
+                }
+                """;
+        malResponseBody = """
+                {
+                  "data": [
+                    {
+                      "node": {
+                        "id": 136,
+                        "title": "Hunter x Hunter",
+                        "alternative_titles": { "en": "Hunter x Hunter" },
+                        "num_episodes": 62,
+                        "start_date": "1999-10-16",
+                        "num_list_users": 250000
+                      }
+                    },
+                    {
+                      "node": {
+                        "id": 11061,
+                        "title": "Hunter x Hunter (2011)",
+                        "alternative_titles": { "en": "Hunter x Hunter" },
+                        "num_episodes": 148,
+                        "start_date": "2011-10-02",
+                        "num_list_users": 2900000
+                      }
+                    }
+                  ]
+                }
+                """;
+
+        AnimeMetadataClient client = new AnimeMetadataClient(
+                baseUrl + "/graphql",
+                baseUrl + "/v2",
+                "test-mal-client-id"
+        );
+
+        List<SeriesMetadata> aniResults = client.searchAniList("Hunter x Hunter", 10);
+        assertEquals(3, aniResults.size());
+        assertEquals(11061L, aniResults.get(0).externalId());
+        assertEquals(750000, aniResults.get(0).popularity());
+        assertEquals(136L, aniResults.get(1).externalId());
+        assertEquals(138L, aniResults.get(2).externalId());
+
+        List<SeriesMetadata> malResults = client.searchMal("Hunter x Hunter", 10);
+        assertEquals(2, malResults.size());
+        assertEquals(11061L, malResults.get(0).externalId());
+        assertEquals(2900000, malResults.get(0).popularity());
+        assertEquals(136L, malResults.get(1).externalId());
+    }
+
     private void handleAniList(HttpExchange exchange) throws IOException {
         anilistCalls.incrementAndGet();
         try (InputStream is = exchange.getRequestBody()) {

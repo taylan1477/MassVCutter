@@ -12,7 +12,8 @@ public record SeriesMetadata(
         String description,
         String coverImageUrl,
         Long malId,
-        Integer releaseYear
+        Integer releaseYear,
+        Integer popularity
 ) {
     /**
      * Backward-compatible 7-arg constructor deriving {@code malId} when {@code source} is {@code "mal"}.
@@ -26,11 +27,11 @@ public record SeriesMetadata(
             String description,
             String coverImageUrl) {
         this(source, externalId, titleEnglish, titleRomaji, episodes, description, coverImageUrl,
-                "mal".equalsIgnoreCase(source) && externalId > 0 ? externalId : null, null);
+                "mal".equalsIgnoreCase(source) && externalId > 0 ? externalId : null, null, null);
     }
 
     /**
-     * Backward-compatible 8-arg constructor without {@code releaseYear}.
+     * Backward-compatible 8-arg constructor without {@code releaseYear} or {@code popularity}.
      */
     public SeriesMetadata(
             String source,
@@ -41,7 +42,23 @@ public record SeriesMetadata(
             String description,
             String coverImageUrl,
             Long malId) {
-        this(source, externalId, titleEnglish, titleRomaji, episodes, description, coverImageUrl, malId, null);
+        this(source, externalId, titleEnglish, titleRomaji, episodes, description, coverImageUrl, malId, null, null);
+    }
+
+    /**
+     * Backward-compatible 9-arg constructor without {@code popularity}.
+     */
+    public SeriesMetadata(
+            String source,
+            long externalId,
+            String titleEnglish,
+            String titleRomaji,
+            Integer episodes,
+            String description,
+            String coverImageUrl,
+            Long malId,
+            Integer releaseYear) {
+        this(source, externalId, titleEnglish, titleRomaji, episodes, description, coverImageUrl, malId, releaseYear, null);
     }
 
     /**
