@@ -55,7 +55,7 @@ A JavaFX-based desktop application (with headless automation CLI & watch-folder 
 | UI Framework | JavaFX 23 |
 | Video Processing | FFmpeg & FFprobe |
 | Backend Framework | Spring Boot 4 (`trimdb-server`, Java 21 bytecode on Java 25 LTS Docker/CI runtime) |
-| Database & Migration | PostgreSQL 15 + Flyway (`V1`–`V5`) |
+| Database & Migration | PostgreSQL 15 + Flyway (`V1`–`V6`) |
 | Build Tool | Maven |
 | Language | Java 23 (Desktop) / Java 21 bytecode & Java 25 LTS runtime (Server) |
 | Testing & CI | JUnit 5 (Surefire) + GitHub Actions CI |
@@ -136,11 +136,11 @@ src/main/java/io/github/taylan1477/massvideocutter/
 ├── ui/                                 # MainController, TimelineControl, PlaybackPreviewController, TrimDbBrowserController, ProfileHubController, EditProfileController, ...
 └── util/                               # AppSettings, I18n, TrayNotifier, FFmpegBinaryLoader, VideoFormats, DataSerializer
 
-trimdb-server/                          # Spring Boot 4 + PostgreSQL 15 + Flyway (V1–V5) REST API
+trimdb-server/                          # Spring Boot 4 + PostgreSQL 15 + Flyway (V1–V6) REST API
 ├── src/main/java/io/github/taylan1477/trimdb/
 │   ├── controller/                     # RecipeController, AuthController, CommentController, ProfileController, LeaderboardController, TelemetryController, HealthController
 │   ├── dto/ / entity/ / repository/ / security/ / service/ / exception/
-└── src/main/resources/db/migration/    # V1__init.sql .. V5__security_and_avatar_upload.sql
+└── src/main/resources/db/migration/    # V1__init.sql .. V6__recipe_votes_and_reports.sql
 ```
 
 ---
@@ -194,7 +194,7 @@ trimdb-server/                          # Spring Boot 4 + PostgreSQL 15 + Flyway
 ### Completed ✅
 - [x] Strategy Pattern for trim methods & Facade Pattern for FFmpeg operations
 - [x] Centralized exception handling & SLF4J / Logback logging
-- [x] **Unit & Integration Tests** - `124` desktop JUnit 5 tests + `24` backend tests
+- [x] **Unit & Integration Tests** - `126` desktop JUnit 5 tests + `25` backend tests
 - [x] **CI Workflow** - GitHub Actions Maven build & test pipeline (`.github/workflows/ci.yml`)
 - [x] **One-Click Installer & Release Workflow (`v1.7.0`)** - `jpackage` `.msi`/portable `.zip` + GitHub Releases automation (`.github/workflows/release.yml`)
 
@@ -209,7 +209,7 @@ trimdb-server/                          # Spring Boot 4 + PostgreSQL 15 + Flyway
 ### Completed ✅
 - [x] **Offline MVP** - Export/Import JSON `.trimrecipe` files (`skipSegments` `V4`-compatible)
 - [x] **Episode Matching** - Duration & regex-based video matching (`EpisodeMatcher`)
-- [x] **Backend Server** - Spring Boot 4 + PostgreSQL 15 + Flyway (`V1`–`V5`) + Docker Compose
+- [x] **Backend Server** - Spring Boot 4 + PostgreSQL 15 + Flyway (`V1`–`V6`) + Docker Compose
 - [x] **TrimDB Browser UI** - Search, preview, and apply recipes directly inside the app
 - [x] **Community Curation** - 1–5 star ratings, download counters, report system, comments, recipe versioning & merge
 - [x] **Direct Cloud Upload** - Upload recipes to TrimDB server from Export Dialog & auto-submit prompts

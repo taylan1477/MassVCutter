@@ -208,8 +208,11 @@ public class TrimDbApiClient {
                 .POST(HttpRequest.BodyPublishers.noBody())
                 .build();
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 401) {
+            throw new IOException("Sign in to TrimDB first (TrimDB -> My Profile & Account...)");
+        }
         if (response.statusCode() != 200) {
-            logger.error("TrimDB rateRecipe failed for id {}: {}", id, response.body());
+            throw new IOException(extractServerError(response.statusCode(), response.body(), "Rating failed"));
         }
     }
 
@@ -218,8 +221,14 @@ public class TrimDbApiClient {
                 .POST(HttpRequest.BodyPublishers.noBody())
                 .build();
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 401) {
+            throw new IOException("Sign in to TrimDB first (TrimDB -> My Profile & Account...)");
+        }
+        if (response.statusCode() == 409) {
+            throw new IOException("You have already reported this recipe.");
+        }
         if (response.statusCode() != 200) {
-            logger.error("TrimDB reportRecipe failed for id {}: {}", id, response.body());
+            throw new IOException(extractServerError(response.statusCode(), response.body(), "Report failed"));
         }
     }
 

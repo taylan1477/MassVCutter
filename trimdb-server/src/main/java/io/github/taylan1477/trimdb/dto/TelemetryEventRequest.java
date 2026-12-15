@@ -16,16 +16,16 @@ public class TelemetryEventRequest {
 
     @NotNull(message = "videosTrimmed is required")
     @Min(value = 1, message = "videosTrimmed must be >= 1")
-    @Max(value = 500, message = "videosTrimmed must be <= 500 per batch")
+    @Max(value = 200, message = "videosTrimmed must be <= 200 per batch")
     private Integer videosTrimmed;
 
     @NotNull(message = "secondsSaved is required")
     @PositiveOrZero(message = "secondsSaved must be >= 0")
-    @DecimalMax(value = "864000.0", message = "secondsSaved must be <= 864000.0 per batch")
+    @DecimalMax(value = "120000.0", message = "secondsSaved must be <= 120000.0 per batch")
     private Double secondsSaved;
 
     @PositiveOrZero(message = "bytesSaved must be >= 0")
-    @Max(value = 1099511627776L, message = "bytesSaved must be <= 1 TiB per batch")
+    @Max(value = 214748364800L, message = "bytesSaved must be <= 200 GiB per batch")
     private Long bytesSaved = 0L;
 
     @Pattern(regexp = "^[A-Z0-9_]{1,64}$", message = "trimMethod must match ^[A-Z0-9_]{1,64}$")

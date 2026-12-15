@@ -68,3 +68,12 @@ Scope: Full audit prior to public cloud launch (`trimdb-server`, Desktop JavaFX 
 - Hardened `scripts/build-windows-package.ps1` (parameter validation, removed hardcoded local user paths, BOM-less `SHA256SUMS.txt`) and `packaging/add-to-path.ps1` (preserves `REG_EXPAND_SZ`, validates `mvc.exe`).
 - Untracked `trimdb-server/spring-boot.log` and expanded `.gitignore` secret/log exclusions.
 
+### 6. [HIGH] Follow-Up Hardening (Final 2 Open HIGH Items Closed)
+- **Authenticated & Deduplicated Ratings, Reports, Downloads, and Telemetry (`SecurityConfig`, `RecipeController`, `TelemetryController`, `TelemetryEventRequest`, `V6__recipe_votes_and_reports.sql`, `TrimDbApiClient`):**
+  - `POST /api/recipes/{id}/rate` and `POST /api/recipes/{id}/report` now require JWT authentication (`401` otherwise). Flyway `V6` enforces one rating per `(recipe_id, user_id)` (updating score recalculates `ratingSum` without inflating `ratingCount`) and one report per `(recipe_id, user_id)` (`409 ALREADY_REPORTED` on duplicate).
+  - `POST /api/recipes/{id}/download` excludes recipe owner self-downloads and deduplicates repeat downloads within a 1-hour window.
+  - `TelemetryEventRequest` / `TelemetryController` enforce `videosTrimmed <= 200`, `secondsSaved <= 120000.0`, `bytesSaved <= 200 GiB`, cross-field `secondsSaved <= videosTrimmed * 600.0`, and a 24h per-account cap of `500` videos (`429 TELEMETRY_DAILY_CAP`), verified in `CommunityAndVersioningIntegrationTest` and `TelemetryIntegrationTest`.
+  - Desktop `TrimDbApiClient.rateRecipe` and `reportRecipe` now throw explicit `IOException` messages for `401`/`409`/server errors instead of logging silently.
+- **`AudioAnalyzer` Silence-Detect Timeout & Deadlock Prevention (`AudioAnalyzer`, `AudioAnalyzerTest`):**
+  - Added background stdout draining, defensive number parsing, and a `ScheduledExecutorService` watchdog (`DEFAULT_TIMEOUT_MILLIS = 180_000L`) calling `destroyForcibly()` and throwing `TimeoutException` if `ffmpeg` hangs, verified by `AudioAnalyzerTest`.
+

@@ -11,12 +11,16 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
 @RestController
 @RequestMapping("/api/telemetry")
 public class TelemetryController {
+
+    private static final double MAX_SECONDS_PER_VIDEO = 600.0;
+    private static final long DAILY_USER_VIDEO_CAP = 500L;
 
     private final TelemetryEventRepository repository;
 
@@ -28,6 +32,24 @@ public class TelemetryController {
     public ResponseEntity<Map<String, Object>> recordEvent(
             @Valid @RequestBody TelemetryEventRequest request,
             @AuthenticationPrincipal AuthenticatedUser authUser) {
+
+        if (request.getSecondsSaved() > request.getVideosTrimmed() * MAX_SECONDS_PER_VIDEO) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "error", "VALIDATION_FAILED",
+                    "message", "secondsSaved exceeds realistic per-video limit (max 600s per video)"
+            ));
+        }
+
+        if (authUser != null) {
+            long recentVideos = repository.sumVideosTrimmedByUserSince(
+                    authUser.id(), LocalDateTime.now().minusHours(24));
+            if (recentVideos + request.getVideosTrimmed() > DAILY_USER_VIDEO_CAP) {
+                return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(Map.of(
+                        "error", "TELEMETRY_DAILY_CAP",
+                        "message", "Daily telemetry limit exceeded for account"
+                ));
+            }
+        }
 
         TelemetryEventEntity event = new TelemetryEventEntity();
         event.setUserId(authUser != null ? authUser.id() : null);

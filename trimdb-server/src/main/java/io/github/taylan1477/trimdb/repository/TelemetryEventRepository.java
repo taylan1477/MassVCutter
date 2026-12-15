@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Repository
@@ -16,6 +17,9 @@ public interface TelemetryEventRepository extends JpaRepository<TelemetryEventEn
 
     @Query("SELECT COUNT(e), COALESCE(SUM(e.videosTrimmed), 0), COALESCE(SUM(e.secondsSaved), 0.0), COALESCE(SUM(e.bytesSaved), 0) FROM TelemetryEventEntity e WHERE e.userId = :userId")
     List<Object[]> aggregateByUserId(@Param("userId") Long userId);
+
+    @Query("SELECT COALESCE(SUM(e.videosTrimmed), 0L) FROM TelemetryEventEntity e WHERE e.userId = :userId AND e.createdAt >= :since")
+    long sumVideosTrimmedByUserSince(@Param("userId") Long userId, @Param("since") LocalDateTime since);
 
     @Query("SELECT e.userId, COALESCE(SUM(e.videosTrimmed), 0), COALESCE(SUM(e.secondsSaved), 0.0) "
             + "FROM TelemetryEventEntity e WHERE e.userId IS NOT NULL "

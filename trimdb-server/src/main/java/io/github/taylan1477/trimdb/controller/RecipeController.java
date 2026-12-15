@@ -6,11 +6,16 @@ import io.github.taylan1477.trimdb.dto.MergeRecipesRequest;
 import io.github.taylan1477.trimdb.dto.RecipeVersionDto;
 import io.github.taylan1477.trimdb.dto.UpdateRecipeRequest;
 import io.github.taylan1477.trimdb.entity.EpisodeTrimEntity;
+import io.github.taylan1477.trimdb.entity.RecipeRatingEntity;
+import io.github.taylan1477.trimdb.entity.RecipeReportEntity;
 import io.github.taylan1477.trimdb.entity.RecipeVersionEntity;
 import io.github.taylan1477.trimdb.entity.TrimRecipeEntity;
+import io.github.taylan1477.trimdb.repository.RecipeRatingRepository;
+import io.github.taylan1477.trimdb.repository.RecipeReportRepository;
 import io.github.taylan1477.trimdb.repository.RecipeVersionRepository;
 import io.github.taylan1477.trimdb.repository.TrimRecipeRepository;
 import io.github.taylan1477.trimdb.security.AuthenticatedUser;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
@@ -28,25 +33,41 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 @RestController
 @RequestMapping("/api/recipes")
 public class RecipeController {
 
+    private static final long DOWNLOAD_DEDUP_WINDOW_MS = 3_600_000L;
+    private static final int MAX_DEDUP_ENTRIES = 10_000;
+
     private final TrimRecipeRepository repository;
     private final RecipeVersionRepository versionRepository;
+    private final RecipeRatingRepository ratingRepository;
+    private final RecipeReportRepository reportRepository;
     private final ObjectMapper objectMapper;
+    private final ConcurrentHashMap<String, Long> downloadDedupCache = new ConcurrentHashMap<>();
 
     @Autowired
     public RecipeController(
             TrimRecipeRepository repository,
             RecipeVersionRepository versionRepository,
+            RecipeRatingRepository ratingRepository,
+            RecipeReportRepository reportRepository,
             ObjectMapper objectMapper) {
         this.repository = repository;
         this.versionRepository = versionRepository;
+        this.ratingRepository = ratingRepository;
+        this.reportRepository = reportRepository;
         this.objectMapper = objectMapper;
+    }
+
+    public void resetDownloadDedupCache() {
+        downloadDedupCache.clear();
     }
 
     @GetMapping
@@ -249,44 +270,126 @@ public class RecipeController {
     // ── Community Endpoints ────────────────────────────────────────────────────
 
     @PostMapping("/{id}/download")
-    public ResponseEntity<Map<String, Object>> incrementDownload(@PathVariable Long id) {
+    public ResponseEntity<Map<String, Object>> incrementDownload(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthenticatedUser authUser,
+            HttpServletRequest request) {
         return repository.findById(id).map(recipe -> {
+            boolean isOwner = authUser != null
+                    && recipe.getOwnerUserId() != null
+                    && authUser.id().equals(recipe.getOwnerUserId());
+            if (isOwner) {
+                Map<String, Object> body = new LinkedHashMap<>();
+                body.put("downloadCount", recipe.getDownloadCount());
+                body.put("counted", false);
+                return ResponseEntity.ok(body);
+            }
+
+            long now = System.currentTimeMillis();
+            if (downloadDedupCache.size() >= MAX_DEDUP_ENTRIES) {
+                downloadDedupCache.entrySet().removeIf(e -> now - e.getValue() >= DOWNLOAD_DEDUP_WINDOW_MS);
+                if (downloadDedupCache.size() >= MAX_DEDUP_ENTRIES) {
+                    downloadDedupCache.clear();
+                }
+            }
+
+            String dedupKey = resolveDownloadKey(id, authUser, request);
+            Long lastSeen = downloadDedupCache.get(dedupKey);
+            if (lastSeen != null && (now - lastSeen) < DOWNLOAD_DEDUP_WINDOW_MS) {
+                Map<String, Object> body = new LinkedHashMap<>();
+                body.put("downloadCount", recipe.getDownloadCount());
+                body.put("counted", false);
+                return ResponseEntity.ok(body);
+            }
+
+            downloadDedupCache.put(dedupKey, now);
             recipe.setDownloadCount(recipe.getDownloadCount() + 1);
             repository.save(recipe);
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("downloadCount", recipe.getDownloadCount());
+            body.put("counted", true);
             return ResponseEntity.ok(body);
         }).orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping("/{id}/rate")
-    public ResponseEntity<Map<String, Object>> rateRecipe(
+    @Transactional
+    public ResponseEntity<?> rateRecipe(
             @PathVariable Long id,
-            @RequestParam int score) {
+            @RequestParam int score,
+            @AuthenticationPrincipal AuthenticatedUser authUser) {
+        if (authUser == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "UNAUTHORIZED", "message", "Authentication required"));
+        }
         if (score < 1 || score > 5) {
             return ResponseEntity.badRequest().build();
         }
         return repository.findById(id).map(recipe -> {
-            recipe.setRatingSum(recipe.getRatingSum() + score);
-            recipe.setRatingCount(recipe.getRatingCount() + 1);
+            Optional<RecipeRatingEntity> existingOpt = ratingRepository.findByRecipeIdAndUserId(id, authUser.id());
+            if (existingOpt.isPresent()) {
+                RecipeRatingEntity existing = existingOpt.get();
+                double delta = score - existing.getScore();
+                recipe.setRatingSum(Math.max(0.0, recipe.getRatingSum() + delta));
+                existing.setScore(score);
+                existing.setUpdatedAt(LocalDateTime.now());
+                ratingRepository.save(existing);
+            } else {
+                RecipeRatingEntity created = new RecipeRatingEntity();
+                created.setRecipeId(id);
+                created.setUserId(authUser.id());
+                created.setScore(score);
+                created.setUpdatedAt(LocalDateTime.now());
+                ratingRepository.save(created);
+                recipe.setRatingSum(recipe.getRatingSum() + score);
+                recipe.setRatingCount(recipe.getRatingCount() + 1);
+            }
             repository.save(recipe);
-            double avg = recipe.getRatingSum() / recipe.getRatingCount();
+            double avg = recipe.getRatingCount() > 0 ? recipe.getRatingSum() / recipe.getRatingCount() : 0.0;
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("averageRating", Math.round(avg * 10.0) / 10.0);
             body.put("ratingCount", recipe.getRatingCount());
+            body.put("userScore", score);
             return ResponseEntity.ok(body);
         }).orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping("/{id}/report")
-    public ResponseEntity<Map<String, Object>> reportRecipe(@PathVariable Long id) {
-        return repository.findById(id).map(recipe -> {
-            recipe.setReportCount(recipe.getReportCount() + 1);
-            repository.save(recipe);
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("reportCount", recipe.getReportCount());
-            return ResponseEntity.ok(body);
-        }).orElse(ResponseEntity.notFound().build());
+    @Transactional
+    public ResponseEntity<?> reportRecipe(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthenticatedUser authUser) {
+        if (authUser == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "UNAUTHORIZED", "message", "Authentication required"));
+        }
+        Optional<TrimRecipeEntity> recipeOpt = repository.findById(id);
+        if (recipeOpt.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        if (reportRepository.existsByRecipeIdAndUserId(id, authUser.id())) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", "ALREADY_REPORTED", "message", "You have already reported this recipe"));
+        }
+        RecipeReportEntity report = new RecipeReportEntity();
+        report.setRecipeId(id);
+        report.setUserId(authUser.id());
+        reportRepository.save(report);
+
+        TrimRecipeEntity recipe = recipeOpt.get();
+        recipe.setReportCount(recipe.getReportCount() + 1);
+        repository.save(recipe);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("reportCount", recipe.getReportCount());
+        return ResponseEntity.ok(body);
+    }
+
+    private String resolveDownloadKey(Long recipeId, AuthenticatedUser authUser, HttpServletRequest request) {
+        if (authUser != null) {
+            return "u:" + authUser.id() + ":" + recipeId;
+        }
+        String ip = (request != null && request.getRemoteAddr() != null) ? request.getRemoteAddr() : "unknown";
+        return "ip:" + ip + ":" + recipeId;
     }
 
     @GetMapping("/popular")

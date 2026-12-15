@@ -1,5 +1,6 @@
 package io.github.taylan1477.trimdb;
 
+import io.github.taylan1477.trimdb.controller.RecipeController;
 import io.github.taylan1477.trimdb.security.RateLimitingFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,10 +28,12 @@ class CommunityAndVersioningIntegrationTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private RateLimitingFilter rateLimitingFilter;
+    @Autowired private RecipeController recipeController;
 
     @BeforeEach
     void resetLimiter() {
         rateLimitingFilter.reset();
+        recipeController.resetDownloadDedupCache();
     }
 
     private String loginAndGetToken(String email, String name) throws Exception {
@@ -176,5 +179,69 @@ class CommunityAndVersioningIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.series", is("Combined Arcs")))
                 .andExpect(jsonPath("$.episodeCount", is(2)));
+    }
+
+    @Test
+    void ratingsReportsRequireAuthAndEnforceUniquenessAndDownloadDedup() throws Exception {
+        String ownerToken = loginAndGetToken("creator@trimdb.local", "Creator");
+        String userBToken = loginAndGetToken("reviewer@trimdb.local", "Reviewer");
+        long recipeId = createRecipe(ownerToken, "Mob Psycho 100", 1);
+
+        // Unauthenticated rate & report must fail with 401
+        mockMvc.perform(post("/api/recipes/" + recipeId + "/rate?score=5"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/recipes/" + recipeId + "/report"))
+                .andExpect(status().isUnauthorized());
+
+        // Reviewer rates 5, then updates to 3 -> count remains 1, average becomes 3.0
+        mockMvc.perform(post("/api/recipes/" + recipeId + "/rate?score=5")
+                        .header("Authorization", "Bearer " + userBToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ratingCount", is(1)))
+                .andExpect(jsonPath("$.averageRating", is(5.0)));
+
+        mockMvc.perform(post("/api/recipes/" + recipeId + "/rate?score=3")
+                        .header("Authorization", "Bearer " + userBToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ratingCount", is(1)))
+                .andExpect(jsonPath("$.averageRating", is(3.0)));
+
+        // Second authenticated user rates 5 -> count becomes 2, average becomes 4.0
+        mockMvc.perform(post("/api/recipes/" + recipeId + "/rate?score=5")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ratingCount", is(2)))
+                .andExpect(jsonPath("$.averageRating", is(4.0)));
+
+        // Report succeeds once (200), duplicate report by same user returns 409 CONFLICT
+        mockMvc.perform(post("/api/recipes/" + recipeId + "/report")
+                        .header("Authorization", "Bearer " + userBToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reportCount", is(1)));
+
+        mockMvc.perform(post("/api/recipes/" + recipeId + "/report")
+                        .header("Authorization", "Bearer " + userBToken))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error", is("ALREADY_REPORTED")));
+
+        // Owner self-download is not counted
+        mockMvc.perform(post("/api/recipes/" + recipeId + "/download")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.counted", is(false)))
+                .andExpect(jsonPath("$.downloadCount", is(0)));
+
+        // Non-owner first download is counted; immediate duplicate is deduped
+        mockMvc.perform(post("/api/recipes/" + recipeId + "/download")
+                        .header("Authorization", "Bearer " + userBToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.counted", is(true)))
+                .andExpect(jsonPath("$.downloadCount", is(1)));
+
+        mockMvc.perform(post("/api/recipes/" + recipeId + "/download")
+                        .header("Authorization", "Bearer " + userBToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.counted", is(false)))
+                .andExpect(jsonPath("$.downloadCount", is(1)));
     }
 }

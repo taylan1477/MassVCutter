@@ -95,10 +95,33 @@ class TelemetryIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error", is("VALIDATION_FAILED")));
 
+        // Cross-field sanity check: secondsSaved cannot exceed 600s per video
         mockMvc.perform(post("/api/telemetry/events")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"videosTrimmed\": 1, \"secondsSaved\": 9999999.0, \"trimMethod\": \"MANUAL\"}"))
+                        .content("{\"videosTrimmed\": 1, \"secondsSaved\": 900.0, \"trimMethod\": \"MANUAL\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error", is("VALIDATION_FAILED")));
+
+        // 24h per-account daily cap enforcement (max 500 videos)
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/dev-login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"cap-tester@trimdb.local\",\"displayName\":\"CapTester\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String token = objectMapper.readTree(loginResult.getResponse().getContentAsString()).get("token").asString();
+
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(post("/api/telemetry/events")
+                            .header("Authorization", "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"videosTrimmed\": 200, \"secondsSaved\": 2000.0, \"trimMethod\": \"MANUAL\"}"))
+                    .andExpect(status().isCreated());
+        }
+        mockMvc.perform(post("/api/telemetry/events")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"videosTrimmed\": 101, \"secondsSaved\": 1000.0, \"trimMethod\": \"MANUAL\"}"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.error", is("TELEMETRY_DAILY_CAP")));
     }
 }
