@@ -18,14 +18,15 @@ A JavaFX-based desktop application (with headless automation CLI & watch-folder 
 - **Keyframe-Aware Smart Cut (Default ON)** - Re-encodes only the `~1–3s` boundary GOP around cut points while stream-copying the body for frame-accurate, near-lossless trims
 - **Non-Destructive Export** - Generate `.edl` (`mpv` / Kodi), Jellyfin Intro Skipper JSON, or MKV Chapter XML without duplicating video files
 - **Headless Automation CLI & Watch Folder** - `--headless`, `--input`, `--watch`, `--export`, `--smart-cut` integration for qBittorrent / Sonarr pipelines
-- **TrimDB Online Library & Community Hub** - Google OAuth2 loopback login, search/preview/apply recipes, upload/version/merge, 1–5★ ratings, reports, comments, contributor profiles, ranks, and leaderboards
+- **TrimDB Online Library & Community Hub** - RFC 8252 Google OAuth2 Authorization Code + PKCE (`S256`) loopback login, search/preview/apply recipes, upload/version/merge, 1–5★ ratings, reports, comments, contributor profiles with local avatar upload (`128x128` PNG via `POST /api/users/me/avatar`), ranks, and leaderboards
 - **Offline Trim Recipes** - Export/import `.trimrecipe` JSON files with duration + regex episode auto-matching (`EpisodeMatcher`)
 - **Modern Desktop UX** - Resizable `SplitPane`, Timeline Zoom (`1.0x–10.0x`), async Thumbnail Strip, Waveform caching, Marker Undo/Redo (`Ctrl+Z`/`Ctrl+Y`), Output Preview, Status Filter, TR/EN i18n, System Tray notifications, and fast (`~1.1s`) MKV `-c:a copy` preview remuxing
 
 - **One-Click Windows Packaging & Dual Launchers (`v1.7.0`)** - Self-contained `jpackage` `.msi` installer & portable `.zip` bundling a slimmed `jlink` Java 23 runtime + portable `ffmpeg`/`ffprobe`, shipping both `MassVideoCutter.exe` (GUI) and `mvc.exe` (console CLI) with `add-to-path.ps1` and automated GitHub Releases CI (`.github/workflows/release.yml`)
+- **Pre-v2.0.0 Security Hardening** - Prod secret fail-fast (`JwtTokenService`), hardened Docker Compose (`127.0.0.1` binding + `read_only` + `cap_drop: ALL`), FFmpeg `-protocol_whitelist file,pipe`, symlink/path guards, and SHA-256 verified CI release packaging ([SECURITY_AUDIT_REPORT.md](SECURITY_AUDIT_REPORT.md))
 
 ### Upcoming Milestones
-> See [RoadtoRelease.md](docs/RoadtoRelease.md) ([Turkish](docs/Gereksiz/%5BTR%5DRoadtoRelease.md)) and [TRIMDB_ROADMAP.md](docs/TRIMDB_ROADMAP.md) ([Turkish](docs/Gereksiz/%5BTR%5DTRIMDB_ROADMAP.md)) for full details.
+> See [RoadtoRelease.md](docs/RoadtoRelease.md) ([Turkish](docs/Gereksiz/T%C3%BCrk%C3%A7e/%5BTR%5DRoadtoRelease.md)) and [TRIMDB_ROADMAP.md](docs/TRIMDB_ROADMAP.md) ([Turkish](docs/Gereksiz/T%C3%BCrk%C3%A7e/%5BTR%5DTRIMDB_ROADMAP.md)) for full details.
 - **`v2.0.0`** - Public `$0` free-tier Cloud Deployment (HTTPS + Google OAuth *Publish app*) & TrimDB Web Portal (GitHub Pages)
 - **`v3.0.0`** - Next-Gen Desktop Client & Native Playback Engine (**Tauri v2 + embedded `mpv`/`ffmpeg`**; fallback: `libmpv`/`vlcj` in JavaFX)
 
@@ -53,10 +54,10 @@ A JavaFX-based desktop application (with headless automation CLI & watch-folder 
 |-----------|------------|
 | UI Framework | JavaFX 23 |
 | Video Processing | FFmpeg & FFprobe |
-| Backend Framework | Spring Boot 4 (`trimdb-server`) |
-| Database & Migration | PostgreSQL 15 + Flyway (`V1`–`V4`) |
+| Backend Framework | Spring Boot 4 (`trimdb-server`, Java 21 bytecode on Java 25 LTS Docker/CI runtime) |
+| Database & Migration | PostgreSQL 15 + Flyway (`V1`–`V5`) |
 | Build Tool | Maven |
-| Language | Java 23 |
+| Language | Java 23 (Desktop) / Java 21 bytecode & Java 25 LTS runtime (Server) |
 | Testing & CI | JUnit 5 (Surefire) + GitHub Actions CI |
 
 ## 🚀 Getting Started
@@ -135,11 +136,11 @@ src/main/java/io/github/taylan1477/massvideocutter/
 ├── ui/                                 # MainController, TimelineControl, PlaybackPreviewController, TrimDbBrowserController, ProfileHubController, EditProfileController, ...
 └── util/                               # AppSettings, I18n, TrayNotifier, FFmpegBinaryLoader, VideoFormats, DataSerializer
 
-trimdb-server/                          # Spring Boot 4 + PostgreSQL 15 + Flyway (V1–V4) REST API
+trimdb-server/                          # Spring Boot 4 + PostgreSQL 15 + Flyway (V1–V5) REST API
 ├── src/main/java/io/github/taylan1477/trimdb/
 │   ├── controller/                     # RecipeController, AuthController, CommentController, ProfileController, LeaderboardController, TelemetryController, HealthController
 │   ├── dto/ / entity/ / repository/ / security/ / service/ / exception/
-└── src/main/resources/db/migration/    # V1__init.sql .. V4__multi_segment_skip_ranges.sql
+└── src/main/resources/db/migration/    # V1__init.sql .. V5__security_and_avatar_upload.sql
 ```
 
 ---
@@ -193,12 +194,12 @@ trimdb-server/                          # Spring Boot 4 + PostgreSQL 15 + Flyway
 ### Completed ✅
 - [x] Strategy Pattern for trim methods & Facade Pattern for FFmpeg operations
 - [x] Centralized exception handling & SLF4J / Logback logging
-- [x] **Unit & Integration Tests** - `108` desktop JUnit 5 tests (`25` test files) + `21` backend tests (`10` test files)
+- [x] **Unit & Integration Tests** - `124` desktop JUnit 5 tests + `24` backend tests
 - [x] **CI Workflow** - GitHub Actions Maven build & test pipeline (`.github/workflows/ci.yml`)
 - [x] **Changelog & Contributing Guide** - [CHANGELOG.md](docs/CHANGELOG.md) & [CONTRIBUTING.md](docs/CONTRIBUTING.md)
+- [x] **One-Click Installer & Release Workflow (`v1.7.0`)** - `jpackage` `.msi`/portable `.zip` + GitHub Releases automation (`.github/workflows/release.yml`)
 
 ### Planned 📋
-- [ ] **One-Click Installer & Release Workflow (`v1.7.0`)** - `jpackage` `.msi`/`.exe` + GitHub Releases automation
 - [ ] **API Documentation** - Complete JavaDoc generation for public APIs
 - [ ] **Code Style** - Checkstyle / EditorConfig enforcement
 
@@ -209,12 +210,12 @@ trimdb-server/                          # Spring Boot 4 + PostgreSQL 15 + Flyway
 ### Completed ✅
 - [x] **Offline MVP** - Export/Import JSON `.trimrecipe` files (`skipSegments` `V4`-compatible)
 - [x] **Episode Matching** - Duration & regex-based video matching (`EpisodeMatcher`)
-- [x] **Backend Server** - Spring Boot 4 + PostgreSQL 15 + Flyway (`V1`–`V4`) + Docker Compose
+- [x] **Backend Server** - Spring Boot 4 + PostgreSQL 15 + Flyway (`V1`–`V5`) + Docker Compose
 - [x] **TrimDB Browser UI** - Search, preview, and apply recipes directly inside the app
 - [x] **Community Curation** - 1–5 star ratings, download counters, report system, comments, recipe versioning & merge
 - [x] **Direct Cloud Upload** - Upload recipes to TrimDB server from Export Dialog & auto-submit prompts
-- [x] **User Accounts (Google OAuth2 + JWT)** - Loopback OAuth2 authentication and HS256 JWT tokens
-- [x] **Profiles, Ranks & Leaderboards** - `ProfileHubController`, `EditProfileController`, `RankCalculator` ranks, and creator/trimmer leaderboards
+- [x] **User Accounts (Google OAuth2 (PKCE + `state`) + HS256 JWT)** - Loopback OAuth2 PKCE authentication and HS256 JWT tokens
+- [x] **Profiles, Ranks & Leaderboards** - `ProfileHubController`, `EditProfileController` (local `128x128` PNG avatar uploads), `RankCalculator` ranks, and creator/trimmer leaderboards
 
 ### Planned 📋
 - [ ] **Public Cloud Deployment (`v2.0.0`)** - `$0` free-tier hosting + HTTPS + Google OAuth *Publish app*
