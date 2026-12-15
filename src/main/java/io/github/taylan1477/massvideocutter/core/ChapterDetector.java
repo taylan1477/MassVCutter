@@ -59,6 +59,7 @@ public class ChapterDetector {
         return List.of(
                 ffprobePath,
                 "-v", "error",
+                "-protocol_whitelist", "file,pipe",
                 "-show_chapters",
                 "-show_entries", "format=duration",
                 "-of", "json",

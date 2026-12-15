@@ -13,6 +13,7 @@ import io.github.taylan1477.trimdb.repository.TrimRecipeRepository;
 import io.github.taylan1477.trimdb.security.AuthenticatedUser;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -24,8 +25,10 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 @RestController
@@ -48,10 +51,10 @@ public class RecipeController {
 
     @GetMapping
     public List<TrimRecipeEntity> getAllRecipes(@RequestParam(required = false) String series) {
-        if (series != null && !series.isEmpty()) {
-            return repository.findBySeriesContainingIgnoreCase(series);
+        if (series != null && !series.isBlank()) {
+            return repository.findTop100BySeriesContainingIgnoreCaseOrderByCreatedDesc(series.trim());
         }
-        return repository.findAll();
+        return repository.findTop100ByOrderByCreatedDesc();
     }
 
     @GetMapping("/{id}")
@@ -62,18 +65,21 @@ public class RecipeController {
     }
 
     @PostMapping
-    public ResponseEntity<TrimRecipeEntity> createRecipe(
+    public ResponseEntity<?> createRecipe(
             @Valid @RequestBody CreateRecipeRequest request,
             @AuthenticationPrincipal AuthenticatedUser authUser) {
+        if (authUser == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "UNAUTHORIZED", "message", "Authentication required"));
+        }
         TrimRecipeEntity entity = new TrimRecipeEntity();
-        entity.setVersion(request.getVersion() != null ? request.getVersion() : 1);
+        entity.setVersion(1);
         entity.setSeries(request.getSeries().trim());
         entity.setDescription(request.getDescription());
-        String contributor = (request.getContributor() != null && !request.getContributor().isBlank())
-                ? request.getContributor().trim()
-                : (authUser != null ? authUser.displayName() : "Anonymous");
+        String contributor = (authUser.displayName() != null && !authUser.displayName().isBlank())
+                ? authUser.displayName().trim() : "Anonymous";
         entity.setContributor(contributor);
-        entity.setOwnerUserId(authUser != null ? authUser.id() : null);
+        entity.setOwnerUserId(authUser.id());
         entity.setUpdatedAt(LocalDateTime.now());
 
         List<EpisodeTrimEntity> episodes = toEpisodeEntities(request.getEpisodes());
@@ -171,20 +177,45 @@ public class RecipeController {
     public ResponseEntity<?> mergeRecipes(
             @Valid @RequestBody MergeRecipesRequest request,
             @AuthenticationPrincipal AuthenticatedUser authUser) {
+        if (authUser == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "UNAUTHORIZED", "message", "Authentication required"));
+        }
+
+        Set<Long> distinctIds = new LinkedHashSet<>();
+        for (Long id : request.getSourceRecipeIds()) {
+            if (id != null) {
+                distinctIds.add(id);
+            }
+        }
+        if (distinctIds.size() < 2) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "VALIDATION_FAILED", "message", "At least 2 distinct recipes are required to merge"));
+        }
+
         Map<Integer, EpisodeTrimEntity> mergedByEpisode = new TreeMap<>();
         List<Long> missingIds = new ArrayList<>();
 
-        for (Long sourceId : request.getSourceRecipeIds()) {
+        for (Long sourceId : distinctIds) {
             var opt = repository.findById(sourceId);
             if (opt.isEmpty()) {
                 missingIds.add(sourceId);
                 continue;
             }
-            for (EpisodeTrimEntity srcEp : opt.get().getEpisodes()) {
+            TrimRecipeEntity srcRecipe = opt.get();
+            if (!isOwnerOrAdmin(srcRecipe, authUser)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(Map.of("error", "FORBIDDEN", "message", "You can only merge your own recipes"));
+            }
+            for (EpisodeTrimEntity srcEp : srcRecipe.getEpisodes()) {
                 if (srcEp.getEpisode() == null) {
                     continue;
                 }
                 mergedByEpisode.putIfAbsent(srcEp.getEpisode(), copyEpisode(srcEp));
+                if (mergedByEpisode.size() > 5000) {
+                    return ResponseEntity.badRequest()
+                            .body(Map.of("error", "TOO_MANY_EPISODES", "message", "Merged recipe cannot exceed 5000 episodes"));
+                }
             }
         }
 
@@ -201,8 +232,10 @@ public class RecipeController {
         merged.setVersion(1);
         merged.setSeries(request.getSeries().trim());
         merged.setDescription(request.getDescription());
-        merged.setContributor(authUser != null ? authUser.displayName() : "Anonymous");
-        merged.setOwnerUserId(authUser != null ? authUser.id() : null);
+        String contributor = (authUser.displayName() != null && !authUser.displayName().isBlank())
+                ? authUser.displayName().trim() : "Anonymous";
+        merged.setContributor(contributor);
+        merged.setOwnerUserId(authUser.id());
         merged.setUpdatedAt(LocalDateTime.now());
 
         List<EpisodeTrimEntity> episodes = new ArrayList<>(mergedByEpisode.values());
@@ -260,7 +293,7 @@ public class RecipeController {
     public List<TrimRecipeEntity> getPopularRecipes() {
         Map<Long, TrimRecipeEntity> seen = new LinkedHashMap<>();
         repository.findTop20ByOrderByDownloadCountDesc().forEach(r -> seen.put(r.getId(), r));
-        repository.findTopRated().forEach(r -> seen.putIfAbsent(r.getId(), r));
+        repository.findTopRated(PageRequest.of(0, 50)).forEach(r -> seen.putIfAbsent(r.getId(), r));
         return new ArrayList<>(seen.values());
     }
 

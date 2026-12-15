@@ -63,6 +63,14 @@ class FFmpegBinaryLoaderTest {
         assertEquals(pathFfmpeg.toAbsolutePath().normalize().toString(), fromPath.get("ffmpeg"));
         assertEquals(pathFfprobe.toAbsolutePath().normalize().toString(), fromPath.get("ffprobe"));
 
+        // Verify user.dir (CWD) is NOT included in runtime bundled binary discovery
+        var discoverMethod = FFmpegBinaryLoader.class.getDeclaredMethod("discoverBundledBinDirs");
+        discoverMethod.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        List<Path> discovered = (List<Path>) discoverMethod.invoke(null);
+        Path cwdBin = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize().resolve("bin");
+        assertFalse(discovered.contains(cwdBin), "CWD bin dir must never be trusted automatically");
+
         // Nothing anywhere -> returns bare "ffmpeg" / "ffprobe"
         var bare = invokeResolve("", List.of(), List.of(), true);
         assertEquals("ffmpeg", bare.get("ffmpeg"));

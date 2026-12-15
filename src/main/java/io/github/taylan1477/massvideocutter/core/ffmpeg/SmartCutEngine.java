@@ -249,11 +249,11 @@ public class SmartCutEngine {
             cmd.add("0");
         }
 
-        if (profile != null && profile.pixFmt() != null && !profile.pixFmt().isBlank()) {
+        if (profile != null && profile.pixFmt() != null && profile.pixFmt().matches("^[a-zA-Z0-9_]+$")) {
             cmd.add("-pix_fmt");
             cmd.add(profile.pixFmt());
         }
-        if (profile != null && profile.frameRate() != null && !profile.frameRate().isBlank()) {
+        if (profile != null && profile.frameRate() != null && profile.frameRate().matches("^\\d+(?:/\\d+)?$")) {
             cmd.add("-r");
             cmd.add(profile.frameRate());
         }
@@ -301,6 +301,8 @@ public class SmartCutEngine {
         cmd.add("-y");
         cmd.add("-v");
         cmd.add("error");
+        cmd.add("-protocol_whitelist");
+        cmd.add("file,pipe");
         cmd.add("-ss");
         cmd.add(String.format(Locale.US, "%.3f", preSeek));
         cmd.add("-i");
@@ -381,10 +383,10 @@ public class SmartCutEngine {
         }
 
         String ext = VideoFormats.getExtension(outputPath);
-        if (ext == null || ext.isBlank()) {
+        if (!VideoFormats.isSupportedExtension(ext)) {
             ext = VideoFormats.getExtension(inputPath);
         }
-        String suffix = (ext != null && !ext.isBlank()) ? "." + ext : ".mkv";
+        String suffix = VideoFormats.isSupportedExtension(ext) ? "." + ext : ".mkv";
 
         Path tempDir = null;
         List<Path> partPaths = new ArrayList<>();

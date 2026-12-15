@@ -118,6 +118,7 @@ public class FFmpegWrapper {
                                         double minSilenceDuration) throws IOException {
         List<String> cmd = List.of(
                 getExecutablePath(),
+                "-protocol_whitelist", "file,pipe",
                 "-i", inputPath,
                 "-af", String.format(Locale.US, "silencedetect=n=%sdB:d=%f",
                         silenceThreshold, minSilenceDuration),

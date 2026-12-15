@@ -45,10 +45,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/config", "/api/auth/google/start").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/dev-login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/dev-login", "/api/auth/exchange").permitAll()
                         .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/recipes", "/api/recipes/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/users/*", "/api/leaderboard/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/users/*", "/api/users/*/avatar", "/api/leaderboard/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/recipes/*/download", "/api/recipes/*/rate", "/api/recipes/*/report").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/telemetry/events").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/telemetry/summary").permitAll()

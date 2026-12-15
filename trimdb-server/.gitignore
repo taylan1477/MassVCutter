@@ -29,5 +29,17 @@ build/
 !**/src/main/**/build/
 !**/src/test/**/build/
 
+### Environment / Secrets / Logs ###
+.env
+.env.*
+!.env.example
+*.log
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+application-local.yml
+
 ### VS Code ###
 .vscode/

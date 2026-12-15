@@ -16,6 +16,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -272,14 +273,17 @@ public class HeadlessCliRunner {
     }
 
     static List<File> collectVideoFiles(Path inputPath, boolean recursive) throws IOException {
-        if (Files.isRegularFile(inputPath)) {
+        if (Files.isSymbolicLink(inputPath)) {
+            return List.of();
+        }
+        if (Files.isRegularFile(inputPath, LinkOption.NOFOLLOW_LINKS)) {
             File file = inputPath.toFile();
             return VideoFormats.isVideoFile(file) ? List.of(file) : List.of();
         }
         int maxDepth = recursive ? Integer.MAX_VALUE : 1;
         List<File> collected = new ArrayList<>();
         try (Stream<Path> walk = Files.walk(inputPath, maxDepth)) {
-            walk.filter(Files::isRegularFile)
+            walk.filter(p -> !Files.isSymbolicLink(p) && Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS))
                     .map(Path::toFile)
                     .filter(VideoFormats::isVideoFile)
                     .filter(file -> !isGeneratedOutputFile(file))
@@ -340,24 +344,33 @@ public class HeadlessCliRunner {
         String baseName = sameDir ? stem + "_trimmed" : stem;
         Path candidate = targetDir.resolve(baseName + ext);
         int counter = 1;
-        while (Files.exists(candidate)) {
+        while (Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
             candidate = targetDir.resolve(baseName + "_" + counter + ext);
             counter++;
         }
         return candidate;
     }
 
-    private static void deleteSourceIfVerified(Path source, Path output) {
+    private void deleteSourceIfVerified(Path source, Path output) {
         try {
             Path normSrc = source.toAbsolutePath().normalize();
             Path normOut = output.toAbsolutePath().normalize();
-            if (normSrc.equals(normOut)) {
+            if (!Files.exists(normOut, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(normOut)) {
                 return;
             }
-            if (Files.exists(normOut) && Files.size(normOut) > 0L) {
-                Files.deleteIfExists(normSrc);
+            if (Files.exists(normSrc, LinkOption.NOFOLLOW_LINKS) && Files.isSameFile(normSrc, normOut)) {
+                return;
             }
-        } catch (IOException ex) {
+            if (Files.size(normOut) <= 0L) {
+                return;
+            }
+            double outDuration = durationProber.probeDuration(normOut.toFile());
+            if (!Double.isFinite(outDuration) || outDuration <= 0.0) {
+                logger.warn("Refusing --delete-source: trimmed output failed duration verification: {}", normOut);
+                return;
+            }
+            Files.deleteIfExists(normSrc);
+        } catch (Exception ex) {
             logger.warn("Failed deleting source file {} after trim: {}", source, ex.getMessage());
         }
     }

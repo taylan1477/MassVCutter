@@ -77,4 +77,25 @@ class RateLimitingFilterTest {
         filter.doFilter(third, thirdRes, new MockFilterChain());
         assertEquals(429, thirdRes.getStatus());
     }
+
+    @Test
+    void usesRightmostForwardedIpWhenTrustProxyIsTrue() throws Exception {
+        RateLimitingFilter filter = new RateLimitingFilter(true, 2, 2, true);
+
+        for (int i = 0; i < 2; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/recipes");
+            req.setRemoteAddr("127.0.0.1");
+            req.addHeader("X-Forwarded-For", "203.0.113." + i + ", 198.51.100.77");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, new MockFilterChain());
+            assertEquals(200, res.getStatus());
+        }
+
+        MockHttpServletRequest third = new MockHttpServletRequest("GET", "/api/recipes");
+        third.setRemoteAddr("127.0.0.1");
+        third.addHeader("X-Forwarded-For", "192.0.2.99, 198.51.100.77");
+        MockHttpServletResponse thirdRes = new MockHttpServletResponse();
+        filter.doFilter(third, thirdRes, new MockFilterChain());
+        assertEquals(429, thirdRes.getStatus());
+    }
 }

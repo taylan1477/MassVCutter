@@ -9,8 +9,14 @@ import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermission;
+import java.util.EnumSet;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * Application settings with Jackson JSON persistence.
@@ -92,6 +98,7 @@ public class AppSettings {
             Path parent = configFile.getParent();
             if (parent != null && !Files.exists(parent)) {
                 Files.createDirectories(parent);
+                setOwnerOnlyDirPermissions(parent);
             }
             SettingsData data = new SettingsData(
                     outputDirectory,
@@ -106,10 +113,35 @@ public class AppSettings {
                     smartCutEnabled,
                     suppressTrimDbPrompt
             );
-            MAPPER.writeValue(configFile.toFile(), data);
+            Path tmpFile = configFile.resolveSibling(configFile.getFileName() + ".tmp");
+            MAPPER.writeValue(tmpFile.toFile(), data);
+            setOwnerOnlyFilePermissions(tmpFile);
+            Files.move(tmpFile, configFile, StandardCopyOption.REPLACE_EXISTING);
+            setOwnerOnlyFilePermissions(configFile);
             logger.info("Settings saved to: {}", configFile);
         } catch (IOException e) {
             logger.error("Failed to save settings", e);
+        }
+    }
+
+    private static void setOwnerOnlyDirPermissions(Path dir) {
+        try {
+            Files.setPosixFilePermissions(dir, EnumSet.of(
+                    PosixFilePermission.OWNER_READ,
+                    PosixFilePermission.OWNER_WRITE,
+                    PosixFilePermission.OWNER_EXECUTE
+            ));
+        } catch (UnsupportedOperationException | IOException ignored) {
+        }
+    }
+
+    private static void setOwnerOnlyFilePermissions(Path file) {
+        try {
+            Files.setPosixFilePermissions(file, EnumSet.of(
+                    PosixFilePermission.OWNER_READ,
+                    PosixFilePermission.OWNER_WRITE
+            ));
+        } catch (UnsupportedOperationException | IOException ignored) {
         }
     }
 
@@ -169,7 +201,26 @@ public class AppSettings {
         return (trimDbBaseUrl == null || trimDbBaseUrl.isBlank()) ? DEFAULT_TRIMDB_URL : trimDbBaseUrl;
     }
     public void setTrimDbBaseUrl(String trimDbBaseUrl) {
-        this.trimDbBaseUrl = (trimDbBaseUrl != null && !trimDbBaseUrl.isBlank()) ? trimDbBaseUrl.trim() : DEFAULT_TRIMDB_URL;
+        if (trimDbBaseUrl == null || trimDbBaseUrl.isBlank()) {
+            this.trimDbBaseUrl = DEFAULT_TRIMDB_URL;
+            return;
+        }
+        String candidate = trimDbBaseUrl.trim();
+        try {
+            URI uri = URI.create(candidate);
+            String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "";
+            String host = uri.getHost() != null ? uri.getHost().toLowerCase(Locale.ROOT) : "";
+            boolean isLoopback = "127.0.0.1".equals(host) || "localhost".equals(host);
+            if (uri.getRawUserInfo() == null
+                    && ("https".equals(scheme) || ("http".equals(scheme) && isLoopback))) {
+                this.trimDbBaseUrl = candidate.endsWith("/")
+                        ? candidate.substring(0, candidate.length() - 1)
+                        : candidate;
+                return;
+            }
+        } catch (Exception ignored) {
+        }
+        logger.warn("Rejected unsafe TrimDB server URL '{}', keeping '{}'", candidate, this.trimDbBaseUrl);
     }
 
     public String getAuthToken() { return authToken; }

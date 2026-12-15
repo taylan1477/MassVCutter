@@ -44,4 +44,14 @@ class JwtTokenServiceTest {
 
         assertTrue(service.verifyToken(token).isEmpty());
     }
+
+    @Test
+    void rejectsWeakOrDefaultSecretInStrictProdMode() {
+        assertThrows(IllegalStateException.class, () ->
+                new JwtTokenService(new ObjectMapper(), "local-dev-only-secret-key-please-change-in-production-32bytes", 3600, true));
+        assertThrows(IllegalStateException.class, () ->
+                new JwtTokenService(new ObjectMapper(), "short-secret", 3600, true));
+        assertThrows(IllegalStateException.class, () ->
+                new JwtTokenService(new ObjectMapper(), "   ", 3600, false));
+    }
 }

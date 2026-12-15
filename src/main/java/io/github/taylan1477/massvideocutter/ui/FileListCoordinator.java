@@ -456,9 +456,14 @@ public class FileListCoordinator {
                     getClass().getResource("/io/github/taylan1477/massvideocutter/css/style.css").toExternalForm());
 
             dialog.showAndWait().ifPresent(newName -> {
-                if (newName.isEmpty() || newName.equals(vi.getName())) return;
+                String trimmedName = newName != null ? newName.trim() : "";
+                if (trimmedName.isEmpty() || trimmedName.equals(vi.getName())) return;
+                if (trimmedName.contains("/") || trimmedName.contains("\\") || trimmedName.contains("..")) {
+                    infoLabel.setText("Error: Invalid filename.");
+                    return;
+                }
 
-                File newFile = new File(vi.getFile().getParentFile(), newName);
+                File newFile = new File(vi.getFile().getParentFile(), trimmedName);
                 if (newFile.exists()) {
                     infoLabel.setText("Error: A file with that name already exists.");
                     return;

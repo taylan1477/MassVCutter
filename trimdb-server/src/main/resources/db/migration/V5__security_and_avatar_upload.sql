@@ -1,0 +1,4 @@
+ALTER TABLE trim_recipes ALTER COLUMN description TYPE VARCHAR(1000);
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_data BYTEA;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_content_type VARCHAR(32);

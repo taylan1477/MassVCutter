@@ -14,10 +14,16 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -47,7 +53,7 @@ class ProfileAndLeaderboardIntegrationTest {
         String token = node.get("token").asString();
         long userId = node.get("user").get("id").asLong();
 
-        // Reject unsafe javascript: avatarUrl
+        // Reject unsafe javascript: and arbitrary external third-party URLs
         mockMvc.perform(put("/api/users/me")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -55,11 +61,50 @@ class ProfileAndLeaderboardIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error", is("VALIDATION_FAILED")));
 
-        // Valid update
         mockMvc.perform(put("/api/users/me")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"displayName\":\"Archive Master Taylan\",\"bio\":\"Anime archivist\",\"avatarUrl\":\"https://example.com/a.png\",\"customTitle\":\"Archivist\"}"))
+                        .content("{\"displayName\":\"Curator\",\"avatarUrl\":\"https://evil.example/pixel.png\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", is("VALIDATION_FAILED")));
+
+        // Valid local PNG upload + sanitize/resize + public fetch
+        BufferedImage rawImg = new BufferedImage(32, 24, BufferedImage.TYPE_INT_RGB);
+        ByteArrayOutputStream pngBaos = new ByteArrayOutputStream();
+        ImageIO.write(rawImg, "png", pngBaos);
+        byte[] pngBytes = pngBaos.toByteArray();
+
+        MvcResult uploadRes = mockMvc.perform(post("/api/users/me/avatar")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.IMAGE_PNG)
+                        .content(pngBytes))
+                .andExpect(status().isOk())
+                .andReturn();
+        String uploadedUrl = objectMapper.readTree(uploadRes.getResponse().getContentAsString()).get("avatarUrl").asString();
+        assertTrue(uploadedUrl.startsWith("/api/users/" + userId + "/avatar"));
+
+        MvcResult fetchRes = mockMvc.perform(get("/api/users/" + userId + "/avatar"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.IMAGE_PNG))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andReturn();
+        byte[] served = fetchRes.getResponse().getContentAsByteArray();
+        assertTrue(served.length > 8);
+        assertArrayEquals(new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47}, java.util.Arrays.copyOf(served, 4));
+
+        // Reject bogus non-image avatar payload
+        mockMvc.perform(post("/api/users/me/avatar")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.IMAGE_PNG)
+                        .content("not-a-real-image".getBytes()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", is("INVALID_IMAGE")));
+
+        // Valid profile update preserving local avatar URL
+        mockMvc.perform(put("/api/users/me")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\":\"Archive Master Taylan\",\"bio\":\"Anime archivist\",\"avatarUrl\":\"" + uploadedUrl + "\",\"customTitle\":\"Archivist\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.displayName", is("Archive Master Taylan")));
 

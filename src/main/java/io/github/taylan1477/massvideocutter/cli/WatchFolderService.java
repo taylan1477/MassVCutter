@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.WatchEvent;
@@ -133,8 +134,9 @@ public class WatchFolderService {
     private void scanDirectoryForUnseenVideos(long settleMs, long maxStabilizeWaitMs) {
         try (Stream<Path> stream = Files.list(watchDir)) {
             List<Path> candidates = stream
-                    .filter(Files::isRegularFile)
+                    .filter(p -> !Files.isSymbolicLink(p) && Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS))
                     .map(p -> p.toAbsolutePath().normalize())
+                    .filter(p -> p.startsWith(watchDir))
                     .sorted(Comparator.comparing(Path::toString))
                     .toList();
             for (Path candidate : candidates) {
@@ -149,7 +151,10 @@ public class WatchFolderService {
     }
 
     private void tryProcessCandidate(Path candidate, long settleMs, long maxStabilizeWaitMs) {
-        if (candidate == null || processedFiles.contains(candidate)) {
+        if (candidate == null || !candidate.startsWith(watchDir) || processedFiles.contains(candidate)) {
+            return;
+        }
+        if (Files.isSymbolicLink(candidate) || !Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
         File file = candidate.toFile();

@@ -25,10 +25,17 @@ import java.util.concurrent.TimeUnit;
 public final class VideoPreviewHelper {
 
     private static final Logger logger = LoggerFactory.getLogger(VideoPreviewHelper.class);
-    private static final Path PREVIEW_DIR = Path.of(System.getProperty("java.io.tmpdir"), "massvideocutter_preview");
+    private static volatile Path privatePreviewDir;
 
     static {
         Runtime.getRuntime().addShutdownHook(new Thread(VideoPreviewHelper::cleanupPreviewCache, "preview-cache-cleanup"));
+    }
+
+    private static synchronized Path getOrCreatePreviewDir() throws IOException {
+        if (privatePreviewDir == null || !Files.isDirectory(privatePreviewDir)) {
+            privatePreviewDir = Files.createTempDirectory("mvc-preview-");
+        }
+        return privatePreviewDir;
     }
 
     private VideoPreviewHelper() {}
@@ -131,10 +138,12 @@ public final class VideoPreviewHelper {
             return null;
         }
 
+        Path partPath = null;
+        Process process = null;
         try {
-            Files.createDirectories(PREVIEW_DIR);
+            Path previewDir = getOrCreatePreviewDir();
             String key = cacheKey(sourceFile);
-            Path targetPath = PREVIEW_DIR.resolve(key + ".mp4");
+            Path targetPath = previewDir.resolve(key + ".mp4");
             File targetFile = targetPath.toFile();
 
             if (targetFile.exists() && targetFile.length() > 0) {
@@ -143,11 +152,11 @@ public final class VideoPreviewHelper {
             }
 
             // Write to temp file first, then atomically rename to avoid serving half-written cache
-            Path partPath = PREVIEW_DIR.resolve(key + ".part.mp4");
+            partPath = previewDir.resolve(key + ".part.mp4");
             List<String> cmd = buildRemuxCommand(getFfmpegPath(), sourceFile, partPath, copyAudio);
 
             logger.info("Remuxing H.264 preview (copyAudio={}) for {}: {}", copyAudio, sourceFile.getName(), targetFile.getName());
-            Process process = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+            process = new ProcessBuilder(cmd).redirectErrorStream(true).start();
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
                 while (reader.readLine() != null) {
                     // Drain output to prevent buffer deadlock
@@ -157,18 +166,17 @@ public final class VideoPreviewHelper {
             boolean finished = process.waitFor(120, TimeUnit.SECONDS);
             if (!finished) {
                 process.destroyForcibly();
-                Files.deleteIfExists(partPath);
                 logger.warn("Preview remux timed out for {}", sourceFile.getName());
                 return null;
             }
 
             if (process.exitValue() != 0 || !Files.exists(partPath) || Files.size(partPath) == 0) {
-                Files.deleteIfExists(partPath);
                 logger.warn("Preview remux failed (exit={}) for {}", process.exitValue(), sourceFile.getName());
                 return null;
             }
 
             Files.move(partPath, targetPath, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            partPath = null;
             targetFile.deleteOnExit();
             return targetFile;
         } catch (InterruptedException e) {
@@ -177,6 +185,16 @@ public final class VideoPreviewHelper {
         } catch (Exception e) {
             logger.warn("Preview remux error for {}: {}", sourceFile.getName(), e.getMessage());
             return null;
+        } finally {
+            if (process != null && process.isAlive()) {
+                process.destroyForcibly();
+            }
+            if (partPath != null) {
+                try {
+                    Files.deleteIfExists(partPath);
+                } catch (IOException ignored) {
+                }
+            }
         }
     }
 
@@ -185,6 +203,7 @@ public final class VideoPreviewHelper {
             return List.of(
                     ffmpegPath,
                     "-y",
+                    "-protocol_whitelist", "file,pipe",
                     "-i", sourceFile.getAbsolutePath(),
                     "-map", "0:v:0",
                     "-map", "0:a:0?",
@@ -196,6 +215,7 @@ public final class VideoPreviewHelper {
         return List.of(
                 ffmpegPath,
                 "-y",
+                "-protocol_whitelist", "file,pipe",
                 "-i", sourceFile.getAbsolutePath(),
                 "-map", "0:v:0",
                 "-map", "0:a:0?",
@@ -273,9 +293,13 @@ public final class VideoPreviewHelper {
     }
 
     public static void cleanupPreviewCache() {
+        Path dir = privatePreviewDir;
+        if (dir == null) {
+            return;
+        }
         try {
-            if (Files.isDirectory(PREVIEW_DIR)) {
-                try (var stream = Files.list(PREVIEW_DIR)) {
+            if (Files.isDirectory(dir)) {
+                try (var stream = Files.list(dir)) {
                     stream.forEach(p -> {
                         try {
                             Files.deleteIfExists(p);
@@ -283,6 +307,7 @@ public final class VideoPreviewHelper {
                         }
                     });
                 }
+                Files.deleteIfExists(dir);
             }
         } catch (IOException ignored) {
         }

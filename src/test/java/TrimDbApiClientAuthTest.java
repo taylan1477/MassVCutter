@@ -123,31 +123,65 @@ class TrimDbApiClientAuthTest {
     }
 
     @Test
-    void desktopOAuthHelperCapturesLoopbackCallback() throws Exception {
-        DesktopOAuthHelper helper = new DesktopOAuthHelper();
-        DesktopOAuthHelper.CallbackResult result = helper.authenticate(
-                "http://127.0.0.1:8081",
-                5,
-                startUri -> {
-                    String rawQuery = startUri.getRawQuery();
-                    String redirectUri = DesktopOAuthHelper.parseQueryParams(rawQuery).get("redirect_uri");
-                    assertNotNull(redirectUri);
-                    URI callback = URI.create(redirectUri + "?token=google-jwt&name=Taylan&email=t@gmail.com");
-                    try {
-                        HttpResponse<String> response = HttpClient.newHttpClient().send(
-                                HttpRequest.newBuilder(callback).GET().build(),
-                                HttpResponse.BodyHandlers.ofString()
-                        );
-                        assertEquals(200, response.statusCode());
-                        assertTrue(response.body().contains("Sign-in Complete"));
-                    } catch (Exception e) {
-                        throw new RuntimeException(e);
-                    }
-                }
-        );
+    void desktopOAuthHelperCapturesPkceCodeWithStateValidation() throws Exception {
+        AtomicReference<String> exchangeBody = new AtomicReference<>();
+        HttpServer mockApi = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        mockApi.createContext("/api/auth/exchange", exchange -> {
+            exchangeBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] resp = "{\"token\":\"google-jwt\",\"user\":{\"id\":1,\"email\":\"t@gmail.com\",\"displayName\":\"Taylan\",\"role\":\"USER\"}}"
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, resp.length);
+            try (OutputStream os = exchange.getResponseBody()) { os.write(resp); }
+        });
+        mockApi.start();
 
-        assertEquals("google-jwt", result.token());
-        assertEquals("Taylan", result.displayName());
-        assertEquals("t@gmail.com", result.email());
+        try {
+            String serverBase = "http://127.0.0.1:" + mockApi.getAddress().getPort();
+            DesktopOAuthHelper helper = new DesktopOAuthHelper();
+            DesktopOAuthHelper.CallbackResult result = helper.authenticate(
+                    serverBase,
+                    5,
+                    startUri -> {
+                        String rawQuery = startUri.getRawQuery();
+                        var params = DesktopOAuthHelper.parseQueryParams(rawQuery);
+                        String redirectUri = params.get("redirect_uri");
+                        String state = params.get("state");
+                        String codeChallenge = params.get("code_challenge");
+                        assertNotNull(redirectUri);
+                        assertNotNull(state);
+                        assertNotNull(codeChallenge);
+                        assertEquals("S256", params.get("code_challenge_method"));
+
+                        try {
+                            // Wrong state must be rejected with 403 without killing login wait
+                            HttpResponse<String> badStateRes = HttpClient.newHttpClient().send(
+                                    HttpRequest.newBuilder(URI.create(redirectUri + "?code=evil&state=wrong-state")).GET().build(),
+                                    HttpResponse.BodyHandlers.ofString()
+                            );
+                            assertEquals(403, badStateRes.statusCode());
+
+                            // Valid state + code exchanges via PKCE POST /api/auth/exchange
+                            HttpResponse<String> response = HttpClient.newHttpClient().send(
+                                    HttpRequest.newBuilder(URI.create(redirectUri + "?code=auth-code-123&state=" + state)).GET().build(),
+                                    HttpResponse.BodyHandlers.ofString()
+                            );
+                            assertEquals(200, response.statusCode());
+                            assertTrue(response.body().contains("Sign-in Complete"));
+                            assertEquals("no-store", response.headers().firstValue("Cache-Control").orElse(""));
+                        } catch (Exception e) {
+                            throw new RuntimeException(e);
+                        }
+                    }
+            );
+
+            assertEquals("google-jwt", result.token());
+            assertEquals("Taylan", result.displayName());
+            assertEquals("t@gmail.com", result.email());
+            assertNotNull(exchangeBody.get());
+            assertTrue(exchangeBody.get().contains("auth-code-123"));
+            assertTrue(exchangeBody.get().contains("codeVerifier"));
+        } finally {
+            mockApi.stop(0);
+        }
     }
 }

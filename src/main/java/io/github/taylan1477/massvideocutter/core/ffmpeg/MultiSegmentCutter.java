@@ -49,6 +49,7 @@ public class MultiSegmentCutter {
                 ffmpegPath,
                 "-y",
                 "-v", "error",
+                "-protocol_whitelist", "file,pipe",
                 "-ss", String.format(Locale.US, "%.3f", safeStart),
                 "-i", inputPath,
                 "-t", String.format(Locale.US, "%.3f", duration),
@@ -64,8 +65,8 @@ public class MultiSegmentCutter {
                 ffmpegPath,
                 "-y",
                 "-v", "error",
+                "-protocol_whitelist", "file,pipe",
                 "-f", "concat",
-                "-safe", "0",
                 "-i", listFilePath,
                 "-map", "0",
                 "-c", "copy",
@@ -77,12 +78,24 @@ public class MultiSegmentCutter {
         if (partPaths == null || partPaths.isEmpty()) {
             return "";
         }
+        Path firstParent = partPaths.get(0) != null ? partPaths.get(0).toAbsolutePath().normalize().getParent() : null;
+        boolean allShareParent = firstParent != null && partPaths.stream()
+                .allMatch(p -> p != null && firstParent.equals(p.toAbsolutePath().normalize().getParent()));
+
         StringBuilder sb = new StringBuilder();
         for (Path p : partPaths) {
-            String normalized = p.toAbsolutePath().toString()
-                    .replace('\\', '/')
-                    .replace("'", "'\\''");
-            sb.append("file '").append(normalized).append("'\n");
+            if (p == null) {
+                continue;
+            }
+            Path normalized = p.toAbsolutePath().normalize();
+            String entryPath = allShareParent && normalized.getFileName() != null
+                    ? normalized.getFileName().toString()
+                    : normalized.toString().replace('\\', '/');
+            if (entryPath.indexOf('\n') >= 0 || entryPath.indexOf('\r') >= 0 || entryPath.indexOf('\0') >= 0) {
+                throw new IllegalArgumentException("Unsafe control character in concat path");
+            }
+            String escaped = entryPath.replace("'", "'\\''");
+            sb.append("file '").append(escaped).append("'\n");
         }
         return sb.toString();
     }
@@ -104,7 +117,7 @@ public class MultiSegmentCutter {
         }
 
         String ext = VideoFormats.getExtension(inputPath);
-        String suffix = (ext != null && !ext.isBlank()) ? "." + ext : ".mkv";
+        String suffix = VideoFormats.isSupportedExtension(ext) ? "." + ext : ".mkv";
 
         Path tempDir = null;
         List<Path> partPaths = new ArrayList<>();

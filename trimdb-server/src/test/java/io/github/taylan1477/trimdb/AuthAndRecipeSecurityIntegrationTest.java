@@ -1,5 +1,7 @@
 package io.github.taylan1477.trimdb;
 
+import io.github.taylan1477.trimdb.dto.UserProfileDto;
+import io.github.taylan1477.trimdb.security.DesktopOAuthCodeStore;
 import io.github.taylan1477.trimdb.security.RateLimitingFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +35,9 @@ class AuthAndRecipeSecurityIntegrationTest {
 
     @Autowired
     private RateLimitingFilter rateLimitingFilter;
+
+    @Autowired
+    private DesktopOAuthCodeStore oauthCodeStore;
 
     @BeforeEach
     void resetRateLimiter() {
@@ -130,5 +135,34 @@ class AuthAndRecipeSecurityIntegrationTest {
                         .param("redirect_uri", "https://evil.com/callback"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error", is("INVALID_REDIRECT_URI")));
+    }
+
+    @Test
+    void pkceAuthCodeExchangeIsSingleUseAndVerifiesVerifier() throws Exception {
+        String verifier = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-abc";
+        String challenge = DesktopOAuthCodeStore.sha256Base64Url(verifier);
+        UserProfileDto profile = new UserProfileDto(99L, "pkce@test.local", "PKCE User", null, "USER");
+        String code = oauthCodeStore.issueCode("jwt-pkce-test", profile, challenge);
+
+        // Wrong verifier is rejected and consumes the single-use code
+        mockMvc.perform(post("/api/auth/exchange")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"" + code + "\",\"codeVerifier\":\"wrong-verifier-value-that-is-over-43-characters-long\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error", is("INVALID_CODE")));
+
+        // Valid code + matching verifier succeeds once, replay fails
+        String code2 = oauthCodeStore.issueCode("jwt-pkce-test-2", profile, challenge);
+        mockMvc.perform(post("/api/auth/exchange")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"" + code2 + "\",\"codeVerifier\":\"" + verifier + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token", is("jwt-pkce-test-2")))
+                .andExpect(jsonPath("$.user.displayName", is("PKCE User")));
+
+        mockMvc.perform(post("/api/auth/exchange")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"" + code2 + "\",\"codeVerifier\":\"" + verifier + "\"}"))
+                .andExpect(status().isUnauthorized());
     }
 }

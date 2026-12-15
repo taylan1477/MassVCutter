@@ -27,6 +27,13 @@ public class UserEntity {
     @Column(name = "avatar_url", length = 512)
     private String avatarUrl;
 
+    @Basic(fetch = FetchType.LAZY)
+    @Column(name = "avatar_data")
+    private byte[] avatarData;
+
+    @Column(name = "avatar_content_type", length = 32)
+    private String avatarContentType;
+
     @Column(length = 500)
     private String bio;
 

@@ -316,6 +316,9 @@ public final class NonDestructiveExporter {
             ExportFormat format,
             Path outputDirOverride) throws IOException {
         Path outPath = resolveOutputPath(videoFile, format, outputDirOverride);
+        if (Files.isSymbolicLink(outPath)) {
+            throw new IOException("Refusing to overwrite symbolic link: " + outPath);
+        }
         Path parent = outPath.getParent();
         if (parent != null && !Files.exists(parent)) {
             Files.createDirectories(parent);

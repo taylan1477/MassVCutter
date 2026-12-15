@@ -58,6 +58,7 @@ public class SceneDetector {
 
         List<String> cmd = List.of(
                 FFmpegWrapper.getExecutablePath(),
+                "-protocol_whitelist", "file,pipe",
                 "-threads", "0",
                 "-i", videoPath,
                 "-vf", "select='gt(scene," + SCENE_THRESHOLD + ")',showinfo",

@@ -146,14 +146,29 @@ class CommunityAndVersioningIntegrationTest {
                         .header("Authorization", "Bearer " + tokenB))
                 .andExpect(status().isNoContent());
 
-        // Merge recipes r1 + r2
+        // Alice cannot merge Bob's recipe r2 (ownership enforcement)
+        String unauthorizedMergePayload = """
+                {
+                  "sourceRecipeIds": [%d, %d],
+                  "series": "Stolen Arc",
+                  "description": "Cross-user merge attempt"
+                }
+                """.formatted(r1, r2);
+        mockMvc.perform(post("/api/recipes/merge")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(unauthorizedMergePayload))
+                .andExpect(status().isForbidden());
+
+        // Alice creates her own second recipe r3 and merges r1 + r3 cleanly
+        long r3 = createRecipe(tokenA, "Arc 2 (Alice)", 2);
         String mergePayload = """
                 {
                   "sourceRecipeIds": [%d, %d],
                   "series": "Combined Arcs",
                   "description": "Merged episodes 1 and 2"
                 }
-                """.formatted(r1, r2);
+                """.formatted(r1, r3);
         mockMvc.perform(post("/api/recipes/merge")
                         .header("Authorization", "Bearer " + tokenA)
                         .contentType(MediaType.APPLICATION_JSON)

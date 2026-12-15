@@ -46,7 +46,10 @@ class DevLoginGatingTest {
     }
 
     @Nested
-    @SpringBootTest
+    @SpringBootTest(properties = {
+            "spring.datasource.password=password",
+            "trimdb.auth.jwt-secret=test-prod-secret-key-with-at-least-32-bytes!!"
+    })
     @AutoConfigureMockMvc
     @ActiveProfiles("prod")
     class ProdProfileTests {

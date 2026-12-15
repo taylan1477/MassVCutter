@@ -343,6 +343,7 @@ public class SubtitleDetector {
         List<String> command = List.of(
                 FFmpegWrapper.getExecutablePath(),
                 "-y",
+                "-protocol_whitelist", "file,pipe",
                 "-i", videoFile.getAbsolutePath(),
                 "-map", "0:s:0",
                 "-f", "srt",

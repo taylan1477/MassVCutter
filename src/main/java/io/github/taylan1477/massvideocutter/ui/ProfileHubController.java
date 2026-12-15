@@ -46,6 +46,7 @@ import javafx.stage.Stage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -642,24 +643,41 @@ public class ProfileHubController {
         view.setClip(new Circle(radius, radius, radius));
 
         String url = avatarUrl != null ? avatarUrl.trim() : "";
-        if (url.isEmpty() || !url.startsWith("https://")) {
+        if (url.isEmpty() || !RankProgressHelper.isAllowedAvatarReference(url)) {
             view.setVisible(false);
             view.setImage(null);
             return;
         }
-        Image img = new Image(url, sizePx, sizePx, true, true, true);
-        img.errorProperty().addListener((obs, oldErr, isErr) -> {
-            if (isErr) {
-                view.setVisible(false);
-                view.setImage(null);
+        view.setUserData(url);
+        Thread loader = new Thread(() -> {
+            try {
+                byte[] bytes = new TrimDbApiClient().fetchSafeAvatarBytes(url);
+                Platform.runLater(() -> {
+                    if (!url.equals(view.getUserData())) {
+                        return;
+                    }
+                    if (bytes != null && bytes.length > 0) {
+                        Image img = new Image(new ByteArrayInputStream(bytes));
+                        if (!img.isError()) {
+                            view.setImage(img);
+                            view.setVisible(true);
+                            return;
+                        }
+                    }
+                    view.setVisible(false);
+                    view.setImage(null);
+                });
+            } catch (Exception ignored) {
+                Platform.runLater(() -> {
+                    if (url.equals(view.getUserData())) {
+                        view.setVisible(false);
+                        view.setImage(null);
+                    }
+                });
             }
-        });
-        img.progressProperty().addListener((obs, oldP, newP) -> {
-            if (newP.doubleValue() >= 1.0 && !img.isError()) {
-                view.setImage(img);
-                view.setVisible(true);
-            }
-        });
+        }, "profile-hub-avatar-load");
+        loader.setDaemon(true);
+        loader.start();
     }
 
     private void configureRecipeListView(ListView<RecipeSummary> listView, boolean allowDelete) {
@@ -848,6 +866,12 @@ public class ProfileHubController {
     private void setBusy(boolean busy, String message) {
         loadingIndicator.setVisible(busy);
         btnRefresh.setDisable(busy);
+        if (googleLoginButton != null) {
+            googleLoginButton.setDisable(busy);
+        }
+        if (devLoginButton != null) {
+            devLoginButton.setDisable(busy);
+        }
         if (message != null) {
             statusLabel.setText(message);
         }

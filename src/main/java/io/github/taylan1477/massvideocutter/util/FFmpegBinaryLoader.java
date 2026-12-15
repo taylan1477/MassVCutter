@@ -241,14 +241,7 @@ public final class FFmpegBinaryLoader {
         } catch (Exception ignored) {
         }
 
-        // E. Current working directory (portable unpack or IDE root)
-        String userDir = System.getProperty("user.dir");
-        if (userDir != null && !userDir.isBlank()) {
-            Path wd = Path.of(userDir).toAbsolutePath().normalize();
-            dirs.add(wd.resolve("app").resolve("bin").normalize());
-            dirs.add(wd.resolve("bin").normalize());
-        }
-
+        // Note: intentionally do NOT search user.dir to avoid CWD binary hijacking in untrusted folders.
         return new ArrayList<>(dirs);
     }
 

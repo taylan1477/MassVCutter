@@ -68,8 +68,11 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         String key = clientIp + (isWrite ? ":WRITE" : ":READ");
 
         long now = System.currentTimeMillis();
-        if (buckets.size() > MAX_BUCKET_ENTRIES) {
+        if (buckets.size() >= MAX_BUCKET_ENTRIES) {
             buckets.entrySet().removeIf(e -> now - e.getValue().windowStartMs >= WINDOW_MS);
+            if (buckets.size() >= MAX_BUCKET_ENTRIES) {
+                buckets.clear();
+            }
         }
 
         WindowBucket bucket = buckets.compute(key, (k, existing) -> {
@@ -98,9 +101,24 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
     private String extractClientIp(HttpServletRequest request) {
         if (trustProxy) {
+            String cfIp = request.getHeader("CF-Connecting-IP");
+            if (cfIp != null && !cfIp.isBlank()) {
+                return cfIp.trim();
+            }
+            String realIp = request.getHeader("X-Real-IP");
+            if (realIp != null && !realIp.isBlank()) {
+                return realIp.trim();
+            }
             String forwarded = request.getHeader("X-Forwarded-For");
             if (forwarded != null && !forwarded.isBlank()) {
-                return forwarded.split(",")[0].trim();
+                // Trust rightmost proxy-appended IP, never client-controlled leftmost hop
+                String[] parts = forwarded.split(",");
+                for (int i = parts.length - 1; i >= 0; i--) {
+                    String candidate = parts[i].trim();
+                    if (!candidate.isEmpty()) {
+                        return candidate;
+                    }
+                }
             }
         }
         return request.getRemoteAddr() != null ? request.getRemoteAddr() : "unknown";

@@ -30,18 +30,19 @@
 
     <Separator />
 
-    <!-- Live Avatar Preview + URL -->
+    <!-- Local Avatar Image Upload -->
     <HBox spacing="12" alignment="CENTER_LEFT">
         <StackPane prefWidth="64" prefHeight="64" minWidth="64" minHeight="64" maxWidth="64" maxHeight="64" styleClass="avatar-circle">
             <Label fx:id="avatarInitialsLabel" text="?" styleClass="avatar-initials" />
             <ImageView fx:id="avatarPreviewView" fitWidth="64" fitHeight="64" preserveRatio="false" visible="false" />
         </StackPane>
         <VBox spacing="6" HBox.hgrow="ALWAYS">
-            <Label text="AVATAR URL (HTTPS)" styleClass="section-label" />
-            <HBox spacing="6" alignment="CENTER_LEFT">
-                <TextField fx:id="avatarUrlField" HBox.hgrow="ALWAYS" promptText="https://... (optional)" />
-                <Button fx:id="btnPreviewAvatar" text="Preview" onAction="#handlePreviewAvatar" prefHeight="30" />
+            <Label text="PROFILE AVATAR (LOCAL IMAGE)" styleClass="section-label" />
+            <HBox spacing="8" alignment="CENTER_LEFT">
+                <Button fx:id="btnChooseAvatar" text="Choose Image..." onAction="#handleChooseAvatar" prefHeight="30" />
+                <Button fx:id="btnRemoveAvatar" text="Remove" onAction="#handleRemoveAvatar" prefHeight="30" />
             </HBox>
+            <Label fx:id="avatarStatusLabel" text="PNG or JPG (cropped to 128x128)" styleClass="settings-hint" />
         </VBox>
     </HBox>
 

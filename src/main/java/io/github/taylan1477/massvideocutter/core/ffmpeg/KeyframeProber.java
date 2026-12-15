@@ -66,6 +66,7 @@ public class KeyframeProber {
         List<String> cmd = List.of(
                 resolveFfprobePath(),
                 "-v", "error",
+                "-protocol_whitelist", "file,pipe",
                 "-show_streams",
                 "-of", "json",
                 inputPath
@@ -192,6 +193,7 @@ public class KeyframeProber {
         List<String> cmd = List.of(
                 resolveFfprobePath(),
                 "-v", "error",
+                "-protocol_whitelist", "file,pipe",
                 "-select_streams", "v:0",
                 "-show_entries", "packet=pts_time,dts_time,flags",
                 "-read_intervals", interval,

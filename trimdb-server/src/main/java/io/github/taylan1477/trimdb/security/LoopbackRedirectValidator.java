@@ -23,11 +23,14 @@ public final class LoopbackRedirectValidator {
             if (!"127.0.0.1".equals(host) && !"localhost".equalsIgnoreCase(host)) {
                 return false;
             }
+            if (uri.getUserInfo() != null) {
+                return false;
+            }
             int port = uri.getPort();
             if (port < 1024 || port > 65535) {
                 return false;
             }
-            return "/callback".equals(uri.getPath()) && uri.getQuery() == null && uri.getFragment() == null;
+            return "/callback".equals(uri.getRawPath()) && uri.getRawQuery() == null && uri.getRawFragment() == null;
         } catch (Exception e) {
             return false;
         }

@@ -64,7 +64,12 @@ public class SettingsController {
     private void handleSave() {
         settings.setOutputDirectory(outputDirField.getText().trim());
         if (trimDbUrlField != null) {
+            String previousUrl = settings.getTrimDbBaseUrl();
             settings.setTrimDbBaseUrl(trimDbUrlField.getText().trim());
+            if (!previousUrl.equalsIgnoreCase(settings.getTrimDbBaseUrl())) {
+                // Prevent leaking a JWT issued by the previous server to a newly configured origin
+                settings.clearAuth();
+            }
         }
         if (malClientIdField != null) {
             settings.setMalClientId(malClientIdField.getText().trim());

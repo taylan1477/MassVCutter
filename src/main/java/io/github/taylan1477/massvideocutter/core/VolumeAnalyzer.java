@@ -8,6 +8,7 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Analyzes audio volume levels to detect anime intro/outro segments.
@@ -24,6 +25,9 @@ public class VolumeAnalyzer {
     private static final int GAP_TOLERANCE = 10;                   // Allow 10s gaps
     private static final double THRESHOLD_OFFSET_DB = 10.0;        // Threshold = max - 10dB
 
+    private static final int PROBE_TIMEOUT_SECONDS = 30;
+    private static final int VOLUME_EXTRACT_TIMEOUT_SECONDS = 180;
+
     /**
      * Get video duration using ffprobe
      */
@@ -31,6 +35,7 @@ public class VolumeAnalyzer {
         List<String> cmd = List.of(
                 FFmpegWrapper.getFfprobePath(),
                 "-v", "error",
+                "-protocol_whitelist", "file,pipe",
                 "-show_entries", "format=duration",
                 "-of", "default=noprint_wrappers=1:nokey=1",
                 videoPath
@@ -41,10 +46,22 @@ public class VolumeAnalyzer {
         Process process = pb.start();
 
         String duration = "";
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
-            duration = reader.readLine();
+        try {
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+                duration = reader.readLine();
+                while (reader.readLine() != null) {
+                    // Drain remaining lines to avoid pipe buffer deadlock
+                }
+            }
+            if (!process.waitFor(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                throw new IllegalStateException("ffprobe duration probe timed out after " + PROBE_TIMEOUT_SECONDS + "s");
+            }
+        } finally {
+            if (process.isAlive()) {
+                process.destroyForcibly();
+            }
         }
-        process.waitFor();
 
         return (duration != null && !duration.isEmpty()) ? Double.parseDouble(duration.trim()) : 0;
     }
@@ -59,6 +76,7 @@ public class VolumeAnalyzer {
         // Optimized FFmpeg command with multi-threading
         List<String> cmd = List.of(
                 FFmpegWrapper.getExecutablePath(),
+                "-protocol_whitelist", "file,pipe",
                 "-threads", "0",              // Use all CPU threads
                 "-i", videoPath,
                 "-vn",                        // Skip video processing (faster)
@@ -70,27 +88,36 @@ public class VolumeAnalyzer {
         pb.redirectErrorStream(true);
         Process process = pb.start();
 
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                if (line.contains("RMS_level=")) {
-                    try {
-                        String[] parts = line.split("RMS_level=");
-                        if (parts.length >= 2) {
-                            String value = parts[1].trim();
-                            if (!value.equals("-inf") && !value.isEmpty()) {
-                                allSamples.add(Double.parseDouble(value));
-                            } else {
-                                allSamples.add(-100.0);
+        try {
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (line.contains("RMS_level=")) {
+                        try {
+                            String[] parts = line.split("RMS_level=");
+                            if (parts.length >= 2) {
+                                String value = parts[1].trim();
+                                if (!value.equals("-inf") && !value.isEmpty()) {
+                                    allSamples.add(Double.parseDouble(value));
+                                } else {
+                                    allSamples.add(-100.0);
+                                }
                             }
+                        } catch (Exception e) {
+                            allSamples.add(-100.0);
                         }
-                    } catch (Exception e) {
-                        allSamples.add(-100.0);
                     }
                 }
             }
+            if (!process.waitFor(VOLUME_EXTRACT_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                logger.warn("FFmpeg volume extraction timed out after {}s for {}", VOLUME_EXTRACT_TIMEOUT_SECONDS, videoPath);
+            }
+        } finally {
+            if (process.isAlive()) {
+                process.destroyForcibly();
+            }
         }
-        process.waitFor();
 
         if (allSamples.isEmpty() || videoDuration <= 0) return allSamples;
 

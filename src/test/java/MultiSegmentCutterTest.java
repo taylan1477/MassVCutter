@@ -91,7 +91,9 @@ class MultiSegmentCutterTest {
 
         List<String> concatCmd = MultiSegmentCutter.buildConcatCommand("ffmpeg", "concat.txt", "out.mkv");
         assertTrue(concatCmd.contains("-f") && "concat".equals(concatCmd.get(concatCmd.indexOf("-f") + 1)));
-        assertTrue(concatCmd.contains("-safe") && "0".equals(concatCmd.get(concatCmd.indexOf("-safe") + 1)));
+        assertFalse(concatCmd.contains("-safe"), "Must not pass unsafe -safe 0 option");
+        assertTrue(concatCmd.contains("-protocol_whitelist")
+                && "file,pipe".equals(concatCmd.get(concatCmd.indexOf("-protocol_whitelist") + 1)));
         assertTrue(concatCmd.contains("-c") && "copy".equals(concatCmd.get(concatCmd.indexOf("-c") + 1)));
 
         String listBody = MultiSegmentCutter.formatConcatListFile(
@@ -99,6 +101,8 @@ class MultiSegmentCutterTest {
         assertTrue(listBody.contains("file '"));
         assertFalse(listBody.contains("\\a"));
         assertTrue(listBody.contains("'\\''"));
+        assertThrows(IllegalArgumentException.class, () ->
+                MultiSegmentCutter.formatConcatListFile(List.of(Path.of("evil\nfile 'http://x'"), Path.of("part_1.mkv"))));
     }
 
     @Test

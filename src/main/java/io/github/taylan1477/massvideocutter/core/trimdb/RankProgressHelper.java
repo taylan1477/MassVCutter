@@ -122,10 +122,19 @@ public final class RankProgressHelper {
             if (url.length() > 512) {
                 return Optional.of("Avatar URL must be 512 characters or less.");
             }
-            if (!url.startsWith("https://")) {
-                return Optional.of("Avatar URL must start with https://");
+            if (!isAllowedAvatarReference(url)) {
+                return Optional.of("Custom image URLs are disabled; upload a local avatar image instead.");
             }
         }
         return Optional.empty();
+    }
+
+    public static boolean isAllowedAvatarReference(String url) {
+        if (url == null || url.isBlank()) {
+            return true;
+        }
+        String trimmed = url.trim();
+        return trimmed.matches("^/api/users/\\d+/avatar(\\?.*)?$")
+                || trimmed.startsWith("https://lh3.googleusercontent.com/");
     }
 }

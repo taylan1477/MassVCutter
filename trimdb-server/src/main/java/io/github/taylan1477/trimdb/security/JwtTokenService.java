@@ -1,7 +1,10 @@
 package io.github.taylan1477.trimdb.security;
 
 import io.github.taylan1477.trimdb.entity.UserEntity;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -15,11 +18,19 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 public class JwtTokenService {
 
     private static final String HMAC_ALG = "HmacSHA256";
+    private static final int MIN_SECRET_BYTES = 32;
+    private static final Set<String> KNOWN_WEAK_SECRETS = Set.of(
+            "local-dev-only-secret-key-please-change-in-production-32bytes",
+            "change-this-to-a-long-random-secret-key-at-least-32-bytes",
+            "change_me_in_prod",
+            "secret"
+    );
     private static final Base64.Encoder URL_ENCODER = Base64.getUrlEncoder().withoutPadding();
     private static final Base64.Decoder URL_DECODER = Base64.getUrlDecoder();
 
@@ -27,12 +38,42 @@ public class JwtTokenService {
     private final byte[] secretBytes;
     private final long expirationSeconds;
 
+    @Autowired
     public JwtTokenService(
             ObjectMapper objectMapper,
+            Environment environment,
             @Value("${trimdb.auth.jwt-secret}") String secret,
             @Value("${trimdb.auth.jwt-expiration-seconds:604800}") long expirationSeconds) {
+        this(objectMapper, secret, expirationSeconds, environment != null && environment.acceptsProfiles(Profiles.of("prod")));
+    }
+
+    public JwtTokenService(
+            ObjectMapper objectMapper,
+            String secret,
+            long expirationSeconds) {
+        this(objectMapper, secret, expirationSeconds, false);
+    }
+
+    public JwtTokenService(
+            ObjectMapper objectMapper,
+            String secret,
+            long expirationSeconds,
+            boolean strictProdCheck) {
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException("TRIMDB_JWT_SECRET must not be blank");
+        }
+        String trimmed = secret.trim();
+        byte[] bytes = trimmed.getBytes(StandardCharsets.UTF_8);
+        if (strictProdCheck) {
+            if (bytes.length < MIN_SECRET_BYTES) {
+                throw new IllegalStateException("TRIMDB_JWT_SECRET must be at least 32 bytes in production");
+            }
+            if (KNOWN_WEAK_SECRETS.contains(trimmed)) {
+                throw new IllegalStateException("Refusing to start in prod profile with default/placeholder JWT secret");
+            }
+        }
         this.objectMapper = objectMapper;
-        this.secretBytes = secret.getBytes(StandardCharsets.UTF_8);
+        this.secretBytes = bytes;
         this.expirationSeconds = expirationSeconds;
     }
 
@@ -68,7 +109,7 @@ public class JwtTokenService {
         if (token == null || token.isBlank()) {
             return Optional.empty();
         }
-        String[] parts = token.split("\\.");
+        String[] parts = token.split("\\.", -1);
         if (parts.length != 3) {
             return Optional.empty();
         }

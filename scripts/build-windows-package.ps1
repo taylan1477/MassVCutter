@@ -1,4 +1,5 @@
 param(
+    [ValidatePattern('^$|^\d+\.\d+\.\d+$')]
     [string]$Version = "",
     [string]$FfmpegBinDir = "",
     [string]$OutputDir = "dist",
@@ -10,21 +11,46 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-Location $RepoRoot
 
+if ($OutputDir -match '(^|[\\/])\.\.([\\/]|$)') {
+    throw "Refusing unsafe relative traversal in -OutputDir: $OutputDir"
+}
+$ResolvedOutDir = if ([System.IO.Path]::IsPathRooted($OutputDir)) {
+    [System.IO.Path]::GetFullPath($OutputDir)
+} else {
+    [System.IO.Path]::GetFullPath((Join-Path $RepoRoot $OutputDir))
+}
+
 [xml]$pom = Get-Content (Join-Path $RepoRoot "pom.xml")
 $PomVersion = $pom.project.version
 if (-not $Version) {
     $Version = $PomVersion
 }
+if ($Version -notmatch '^\d+\.\d+\.\d+$') {
+    throw "Version must match semantic pattern X.Y.Z, got: $Version"
+}
 Write-Host "=== Packaging MassVideoCutter v$Version ===" -ForegroundColor Cyan
 
 # 1. Locate JDK 23 (jlink + jpackage)
 if (-not $env:JAVA_HOME -or -not (Test-Path (Join-Path $env:JAVA_HOME "bin\jpackage.exe"))) {
-    $FallbackJdk = "C:\Users\taycore\.jdks\jdk-23"
-    if (Test-Path (Join-Path $FallbackJdk "bin\jpackage.exe")) {
-        $env:JAVA_HOME = $FallbackJdk
-    } else {
-        throw "JDK 23 with jpackage.exe not found. Set JAVA_HOME to JDK 23+."
+    $JavaCmd = Get-Command java.exe -ErrorAction SilentlyContinue
+    if ($JavaCmd) {
+        $CandidateHome = Split-Path (Split-Path $JavaCmd.Source -Parent) -Parent
+        if (Test-Path (Join-Path $CandidateHome "bin\jpackage.exe")) {
+            $env:JAVA_HOME = $CandidateHome
+        }
     }
+}
+if (-not $env:JAVA_HOME -or -not (Test-Path (Join-Path $env:JAVA_HOME "bin\jpackage.exe"))) {
+    $JdksDir = Join-Path $env:USERPROFILE ".jdks"
+    if (Test-Path $JdksDir) {
+        $DetectedJdk = Get-ChildItem -Path $JdksDir -Directory -Filter "jdk-23*" | Select-Object -First 1
+        if ($DetectedJdk -and (Test-Path (Join-Path $DetectedJdk.FullName "bin\jpackage.exe"))) {
+            $env:JAVA_HOME = $DetectedJdk.FullName
+        }
+    }
+}
+if (-not $env:JAVA_HOME -or -not (Test-Path (Join-Path $env:JAVA_HOME "bin\jpackage.exe"))) {
+    throw "JDK 23 with jpackage.exe not found. Set JAVA_HOME to JDK 23+."
 }
 $JlinkExe = Join-Path $env:JAVA_HOME "bin\jlink.exe"
 $JpackageExe = Join-Path $env:JAVA_HOME "bin\jpackage.exe"
@@ -35,12 +61,10 @@ if (-not $FfmpegBinDir) {
     $CmdFfmpeg = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue
     if ($CmdFfmpeg) {
         $FfmpegBinDir = Split-Path $CmdFfmpeg.Source -Parent
-    } elseif (Test-Path "C:\Projeler\HelperTools\ffmpeg-7.1.1\bin\ffmpeg.exe") {
-        $FfmpegBinDir = "C:\Projeler\HelperTools\ffmpeg-7.1.1\bin"
     }
 }
 if (-not $FfmpegBinDir -or -not (Test-Path (Join-Path $FfmpegBinDir "ffmpeg.exe")) -or -not (Test-Path (Join-Path $FfmpegBinDir "ffprobe.exe"))) {
-    throw "ffmpeg.exe and ffprobe.exe not found. Pass -FfmpegBinDir <path>."
+    throw "ffmpeg.exe and ffprobe.exe not found on PATH. Pass -FfmpegBinDir <path>."
 }
 Write-Host "Using JDK: $env:JAVA_HOME"
 Write-Host "Using FFmpeg bin: $FfmpegBinDir"
@@ -121,13 +145,14 @@ if (Test-Path $PathHelper) {
 }
 
 # 6. Prepare output directory & Portable ZIP
-$ResolvedOutDir = Join-Path $RepoRoot $OutputDir
 New-Item -ItemType Directory -Path $ResolvedOutDir -Force | Out-Null
+$CreatedArtifacts = @()
 
 $ZipPath = Join-Path $ResolvedOutDir "MassVideoCutter-v$Version-windows-portable.zip"
 if (Test-Path $ZipPath) { Remove-Item -Force $ZipPath }
 Compress-Archive -Path "$AppImageDir\*" -DestinationPath $ZipPath -CompressionLevel Optimal
 Write-Host "Created Portable ZIP: $ZipPath" -ForegroundColor Green
+$CreatedArtifacts += (Get-Item $ZipPath)
 
 # 7. Build MSI installer when WiX Toolset is available
 $HasWix = (Get-Command wix.exe -ErrorAction SilentlyContinue) -or
@@ -156,18 +181,19 @@ if (-not $SkipMsi -and $HasWix) {
         $TargetMsi = Join-Path $ResolvedOutDir "MassVideoCutter-v$Version-windows-x64.msi"
         Move-Item -Path $GeneratedMsi.FullName -Destination $TargetMsi -Force
         Write-Host "Created MSI Installer: $TargetMsi" -ForegroundColor Green
+        $CreatedArtifacts += (Get-Item $TargetMsi)
     }
 } elseif (-not $SkipMsi) {
     Write-Warning "WiX Toolset (wix.exe or candle.exe+light.exe) not found on PATH; skipping .msi generation (portable ZIP created)."
 }
 
-# 8. Generate SHA256SUMS.txt
-$Artifacts = Get-ChildItem -Path $ResolvedOutDir -File | Where-Object { $_.Extension -in ".msi", ".zip" } | Sort-Object Name
-$SumLines = foreach ($file in $Artifacts) {
+# 8. Generate BOM-less UTF-8 SHA256SUMS.txt covering only newly produced artifacts
+$SumLines = @()
+foreach ($file in ($CreatedArtifacts | Sort-Object Name)) {
     $hash = (Get-FileHash -Path $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-    "$hash  $($file.Name)"
+    $SumLines += "$hash  $($file.Name)"
 }
 $SumFile = Join-Path $ResolvedOutDir "SHA256SUMS.txt"
-$SumLines | Set-Content -Path $SumFile -Encoding UTF8
+[System.IO.File]::WriteAllLines($SumFile, $SumLines, (New-Object System.Text.UTF8Encoding $false))
 Write-Host "Wrote checksums: $SumFile" -ForegroundColor Green
 Get-Content $SumFile

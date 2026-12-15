@@ -13,6 +13,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -23,6 +24,7 @@ import java.time.Duration;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -265,6 +267,29 @@ public class TrimDbApiClient {
         throw new IOException("Dev login failed (HTTP " + response.statusCode() + "): " + response.body());
     }
 
+    public AuthSession exchangeOAuthCode(String code, String codeVerifier) throws IOException, InterruptedException {
+        String body = mapper.writeValueAsString(Map.of(
+                "code", code != null ? code : "",
+                "codeVerifier", codeVerifier != null ? codeVerifier : ""
+        ));
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(baseUrl + "/api/auth/exchange"))
+                .timeout(TIMEOUT)
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 200) {
+            AuthSession session = mapper.readValue(response.body(), AuthSession.class);
+            if (session != null && session.token() != null) {
+                this.authToken = session.token();
+            }
+            return session;
+        }
+        throw new IOException(extractServerError(response.statusCode(), response.body(), "OAuth code exchange failed"));
+    }
+
     public UserProfile getCurrentUser() throws IOException, InterruptedException {
         HttpRequest request = requestBuilder(baseUrl + "/api/auth/me")
                 .header("Accept", "application/json")
@@ -442,6 +467,90 @@ public class TrimDbApiClient {
             throw new IOException("Sign in first (TrimDB -> My Profile & Account...)");
         }
         throw new IOException(extractServerError(response.statusCode(), response.body(), "Profile update failed"));
+    }
+
+    public UserProfile uploadMyAvatar(byte[] pngBytes) throws IOException, InterruptedException {
+        if (pngBytes == null || pngBytes.length == 0) {
+            throw new IllegalArgumentException("Avatar image bytes cannot be empty");
+        }
+        HttpRequest request = requestBuilder(baseUrl + "/api/users/me/avatar")
+                .header("Content-Type", "image/png")
+                .header("Accept", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofByteArray(pngBytes))
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 200) {
+            return mapper.readValue(response.body(), UserProfile.class);
+        }
+        if (response.statusCode() == 401) {
+            throw new IOException("Sign in first (TrimDB -> My Profile & Account...)");
+        }
+        throw new IOException(extractServerError(response.statusCode(), response.body(), "Avatar upload failed"));
+    }
+
+    public UserProfile deleteMyAvatar() throws IOException, InterruptedException {
+        HttpRequest request = requestBuilder(baseUrl + "/api/users/me/avatar")
+                .header("Accept", "application/json")
+                .DELETE()
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 200) {
+            return mapper.readValue(response.body(), UserProfile.class);
+        }
+        if (response.statusCode() == 401) {
+            throw new IOException("Sign in first (TrimDB -> My Profile & Account...)");
+        }
+        throw new IOException(extractServerError(response.statusCode(), response.body(), "Avatar removal failed"));
+    }
+
+    /**
+     * Safely downloads avatar image bytes with SSRF protection (relative TrimDB avatar endpoints or
+     * trusted Google avatar CDN only), redirect disabled, 5s timeout, and 512 KB cap.
+     */
+    public byte[] fetchSafeAvatarBytes(String rawAvatarUrl) throws IOException, InterruptedException {
+        if (rawAvatarUrl == null || rawAvatarUrl.isBlank()) {
+            return null;
+        }
+        String trimmed = rawAvatarUrl.trim();
+        URI targetUri;
+        if (trimmed.matches("^/api/users/\\d+/avatar(\\?.*)?$")) {
+            targetUri = URI.create(baseUrl + trimmed);
+        } else if (trimmed.toLowerCase(Locale.ROOT).startsWith("https://lh3.googleusercontent.com/")) {
+            targetUri = URI.create(trimmed);
+            if (targetUri.getRawUserInfo() != null || (targetUri.getPort() != -1 && targetUri.getPort() != 443)) {
+                return null;
+            }
+        } else {
+            logger.debug("Blocked untrusted external avatar URL fetch");
+            return null;
+        }
+
+        HttpClient noRedirectClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5))
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(targetUri)
+                .timeout(Duration.ofSeconds(5))
+                .header("Accept", "image/png, image/jpeg, image/*")
+                .GET()
+                .build();
+        HttpResponse<InputStream> response = noRedirectClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        if (response.statusCode() != 200) {
+            return null;
+        }
+        String contentType = response.headers().firstValue("Content-Type").orElse("").toLowerCase(Locale.ROOT);
+        if (!contentType.startsWith("image/")) {
+            return null;
+        }
+        final int maxBytes = 512 * 1024;
+        try (InputStream is = response.body()) {
+            byte[] data = is.readNBytes(maxBytes + 1);
+            if (data.length == 0 || data.length > maxBytes) {
+                return null;
+            }
+            return data;
+        }
     }
 
     public boolean deleteRecipe(long recipeId) throws IOException, InterruptedException {

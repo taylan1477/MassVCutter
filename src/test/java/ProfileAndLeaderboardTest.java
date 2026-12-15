@@ -67,9 +67,11 @@ class ProfileAndLeaderboardTest {
 
         assertTrue(RankProgressHelper.validateProfileEdit("", "bio", "", "").isPresent());
         assertTrue(RankProgressHelper.validateProfileEdit("User", "bio", "http://insecure.png", "").isPresent());
+        assertTrue(RankProgressHelper.validateProfileEdit("User", "bio", "https://evil.example/tracker.png", "").isPresent());
         assertTrue(RankProgressHelper.validateProfileEdit("User", "x".repeat(501), "", "").isPresent());
         assertTrue(RankProgressHelper.validateProfileEdit("User", "bio", "", "t".repeat(81)).isPresent());
-        assertTrue(RankProgressHelper.validateProfileEdit("Taylan", "Anime fan", "https://example.com/a.png", "Archivist").isEmpty());
+        assertTrue(RankProgressHelper.validateProfileEdit("Taylan", "Anime fan", "/api/users/42/avatar?v=123", "Archivist").isEmpty());
+        assertTrue(RankProgressHelper.validateProfileEdit("Taylan", "Anime fan", "https://lh3.googleusercontent.com/a/avatar", "Archivist").isEmpty());
     }
 
     @Test
@@ -254,6 +256,10 @@ class ProfileAndLeaderboardTest {
             assertTrue(client.deleteRecipe(101L));
             assertEquals("Bearer jwt-abc", receivedDeleteAuth.get());
             assertThrows(IOException.class, () -> client.deleteRecipe(999L));
+
+            // SSRF check: fetchSafeAvatarBytes blocks untrusted third-party HTTPS domains
+            assertNull(client.fetchSafeAvatarBytes("https://evil.example/ssrf.png"));
+            assertNull(client.fetchSafeAvatarBytes("https://127.0.0.1:8081/secret.png"));
 
             List<LeaderboardEntry> creators = client.getTopCreators(20);
             assertEquals(1, creators.size());

@@ -37,9 +37,19 @@ build/
 ### Mac OS ###
 .DS_Store
 
-### Environment / Secrets ###
+### Environment / Secrets / Logs ###
 .env
+.env.*
+!.env.example
 trimdb-server/.env
+*.log
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+application-local.yml
+.idea/dataSources*.xml
 
 ### Gemini AI ###
 .gemini/
