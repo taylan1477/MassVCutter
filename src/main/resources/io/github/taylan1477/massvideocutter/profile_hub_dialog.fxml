@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.ProgressBar?>
+<?import javafx.scene.control.ProgressIndicator?>
+<?import javafx.scene.control.Separator?>
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.ToggleButton?>
+<?import javafx.scene.control.ToggleGroup?>
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.text.Font?>
+
+<VBox spacing="10" prefWidth="760" prefHeight="640" xmlns="http://javafx.com/javafx/23" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="io.github.taylan1477.massvideocutter.ui.ProfileHubController">
+    <padding>
+        <Insets top="16" right="18" bottom="14" left="18" />
+    </padding>
+
+    <!-- Header -->
+    <HBox alignment="CENTER_LEFT" spacing="10">
+        <Label text="&#127760; TrimDB Community Hub" styleClass="settings-title">
+            <font><Font size="18.0" /></font>
+        </Label>
+        <Region HBox.hgrow="ALWAYS" />
+        <ProgressIndicator fx:id="loadingIndicator" visible="false" maxWidth="22" maxHeight="22" />
+        <Button fx:id="btnRefresh" text="&#8635; Refresh" onAction="#handleRefresh" prefHeight="30" />
+    </HBox>
+
+    <!-- Main Tabbed Workspace -->
+    <TabPane fx:id="hubTabPane" VBox.vgrow="ALWAYS" tabClosingPolicy="UNAVAILABLE" styleClass="hub-tab-pane">
+
+        <!-- TAB 1: MY PROFILE & ACCOUNT -->
+        <Tab fx:id="profileTab" text="My Profile">
+            <StackPane>
+                <padding>
+                    <Insets top="12" right="4" bottom="4" left="4" />
+                </padding>
+
+                <!-- Signed-Out View -->
+                <VBox fx:id="signedOutBox" spacing="12" maxWidth="440" alignment="TOP_CENTER">
+                    <Label text="Sign in to track your saved hours, level up your TrimDB rank, and publish or manage your anime trim recipes."
+                           wrapText="true" styleClass="settings-hint" />
+                    <Button fx:id="googleLoginButton" text="Sign in with Google" onAction="#handleGoogleLogin"
+                            maxWidth="Infinity" prefHeight="38" styleClass="action-button" />
+
+                    <VBox fx:id="devLoginBox" spacing="8">
+                        <Separator />
+                        <Label text="DEV QUICK LOGIN (LOCAL)" styleClass="section-label" />
+                        <TextField fx:id="emailField" promptText="Email (e.g. dev@local.test)" prefHeight="32" />
+                        <TextField fx:id="displayNameField" promptText="Display name (e.g. @taycore)" prefHeight="32" />
+                        <Button fx:id="devLoginButton" text="Dev Sign In" onAction="#handleDevLogin"
+                                maxWidth="Infinity" prefHeight="34" styleClass="action-button-secondary" />
+                    </VBox>
+                </VBox>
+
+                <!-- Signed-In Read-Focused Profile View -->
+                <VBox fx:id="signedInProfileBox" spacing="12" visible="false" managed="false">
+                    <HBox spacing="14" alignment="CENTER_LEFT" styleClass="profile-hero-card">
+                        <StackPane prefWidth="64" prefHeight="64" minWidth="64" minHeight="64" maxWidth="64" maxHeight="64" styleClass="avatar-circle">
+                            <Label fx:id="myAvatarInitials" text="?" styleClass="avatar-initials" />
+                            <ImageView fx:id="myAvatarImage" fitWidth="64" fitHeight="64" preserveRatio="false" visible="false" />
+                        </StackPane>
+
+                        <VBox spacing="5" HBox.hgrow="ALWAYS">
+                            <HBox spacing="8" alignment="CENTER_LEFT">
+                                <Label fx:id="myDisplayNameLabel" text="User" styleClass="profile-name-label" />
+                                <Label fx:id="myRankBadge" text="Novice Cutter" styleClass="rank-badge" />
+                                <Label fx:id="myCustomTitleBadge" text="" visible="false" managed="false" styleClass="custom-title-badge" />
+                            </HBox>
+                            <Label fx:id="myBioLabel" text="No bio yet." wrapText="true" styleClass="settings-hint" />
+                            <HBox spacing="8" alignment="CENTER_LEFT">
+                                <ProgressBar fx:id="myXpBar" progress="0.0" prefWidth="200" prefHeight="8" styleClass="xp-progress-bar" />
+                                <Label fx:id="myXpLabel" text="0 pts" styleClass="xp-progress-label" />
+                            </HBox>
+                        </VBox>
+
+                        <VBox spacing="6" alignment="CENTER_RIGHT" minWidth="112">
+                            <Button fx:id="btnEditProfile" text="Edit Profile" onAction="#handleEditProfile"
+                                    maxWidth="Infinity" prefHeight="32" styleClass="action-button" />
+                            <Button fx:id="btnSignOut" text="Sign Out" onAction="#handleSignOut"
+                                    maxWidth="Infinity" prefHeight="30" styleClass="action-button-secondary" />
+                        </VBox>
+                    </HBox>
+
+                    <!-- 4 Stat Cards -->
+                    <HBox spacing="10">
+                        <VBox spacing="2" alignment="CENTER" HBox.hgrow="ALWAYS" styleClass="stat-card">
+                            <Label fx:id="statRecipesValue" text="0" styleClass="stat-value" />
+                            <Label text="RECIPES" styleClass="stat-label" />
+                        </VBox>
+                        <VBox spacing="2" alignment="CENTER" HBox.hgrow="ALWAYS" styleClass="stat-card">
+                            <Label fx:id="statDownloadsValue" text="0" styleClass="stat-value" />
+                            <Label text="DOWNLOADS" styleClass="stat-label" />
+                        </VBox>
+                        <VBox spacing="2" alignment="CENTER" HBox.hgrow="ALWAYS" styleClass="stat-card">
+                            <Label fx:id="statVideosValue" text="0" styleClass="stat-value" />
+                            <Label text="VIDEOS TRIMMED" styleClass="stat-label" />
+                        </VBox>
+                        <VBox spacing="2" alignment="CENTER" HBox.hgrow="ALWAYS" styleClass="stat-card">
+                            <Label fx:id="statTimeSavedValue" text="0s" styleClass="stat-value" />
+                            <Label text="TIME SAVED" styleClass="stat-label" />
+                        </VBox>
+                    </HBox>
+
+                    <Label text="UPLOADED RECIPES" styleClass="section-label" />
+                    <ListView fx:id="myRecipesListView" VBox.vgrow="ALWAYS" />
+                </VBox>
+            </StackPane>
+        </Tab>
+
+        <!-- TAB 2: LEADERBOARD + PUBLIC PROFILE DRILLDOWN -->
+        <Tab fx:id="leaderboardTab" text="Leaderboard">
+            <StackPane>
+                <padding>
+                    <Insets top="12" right="4" bottom="4" left="4" />
+                </padding>
+
+                <!-- Leaderboard List View -->
+                <VBox fx:id="leaderboardListPane" spacing="10">
+                    <HBox spacing="8" alignment="CENTER_LEFT">
+                        <ToggleButton fx:id="btnTopCreators" text="Top Creators" selected="true"
+                                      onAction="#handleLeaderboardModeChange" styleClass="method-toggle">
+                            <toggleGroup>
+                                <ToggleGroup fx:id="leaderboardModeGroup" />
+                            </toggleGroup>
+                        </ToggleButton>
+                        <ToggleButton fx:id="btnTopTrimmers" text="Top Trimmers"
+                                      toggleGroup="$leaderboardModeGroup"
+                                      onAction="#handleLeaderboardModeChange" styleClass="method-toggle" />
+                        <Region HBox.hgrow="ALWAYS" />
+                        <Label text="Click any member to inspect their profile &amp; recipes" styleClass="settings-hint" />
+                    </HBox>
+                    <ListView fx:id="leaderboardListView" VBox.vgrow="ALWAYS" />
+                </VBox>
+
+                <!-- Public Profile Drill-Down View -->
+                <VBox fx:id="publicProfilePane" spacing="12" visible="false" managed="false">
+                    <HBox alignment="CENTER_LEFT" spacing="10">
+                        <Button fx:id="btnBackToLeaderboard" text="&#8592; Back to Leaderboard"
+                                onAction="#handleBackToLeaderboard" prefHeight="30" />
+                        <Region HBox.hgrow="ALWAYS" />
+                    </HBox>
+
+                    <HBox spacing="14" alignment="CENTER_LEFT" styleClass="profile-hero-card">
+                        <StackPane prefWidth="64" prefHeight="64" minWidth="64" minHeight="64" maxWidth="64" maxHeight="64" styleClass="avatar-circle">
+                            <Label fx:id="pubAvatarInitials" text="?" styleClass="avatar-initials" />
+                            <ImageView fx:id="pubAvatarImage" fitWidth="64" fitHeight="64" preserveRatio="false" visible="false" />
+                        </StackPane>
+
+                        <VBox spacing="5" HBox.hgrow="ALWAYS">
+                            <HBox spacing="8" alignment="CENTER_LEFT">
+                                <Label fx:id="pubDisplayNameLabel" text="User" styleClass="profile-name-label" />
+                                <Label fx:id="pubRankBadge" text="Novice Cutter" styleClass="rank-badge" />
+                                <Label fx:id="pubCustomTitleBadge" text="" visible="false" managed="false" styleClass="custom-title-badge" />
+                            </HBox>
+                            <Label fx:id="pubBioLabel" text="No bio yet." wrapText="true" styleClass="settings-hint" />
+                            <HBox spacing="8" alignment="CENTER_LEFT">
+                                <ProgressBar fx:id="pubXpBar" progress="0.0" prefWidth="200" prefHeight="8" styleClass="xp-progress-bar" />
+                                <Label fx:id="pubXpLabel" text="0 pts" styleClass="xp-progress-label" />
+                            </HBox>
+                        </VBox>
+                    </HBox>
+
+                    <HBox spacing="10">
+                        <VBox spacing="2" alignment="CENTER" HBox.hgrow="ALWAYS" styleClass="stat-card">
+                            <Label fx:id="pubStatRecipesValue" text="0" styleClass="stat-value" />
+                            <Label text="RECIPES" styleClass="stat-label" />
+                        </VBox>
+                        <VBox spacing="2" alignment="CENTER" HBox.hgrow="ALWAYS" styleClass="stat-card">
+                            <Label fx:id="pubStatDownloadsValue" text="0" styleClass="stat-value" />
+                            <Label text="DOWNLOADS" styleClass="stat-label" />
+                        </VBox>
+                        <VBox spacing="2" alignment="CENTER" HBox.hgrow="ALWAYS" styleClass="stat-card">
+                            <Label fx:id="pubStatVideosValue" text="0" styleClass="stat-value" />
+                            <Label text="VIDEOS TRIMMED" styleClass="stat-label" />
+                        </VBox>
+                        <VBox spacing="2" alignment="CENTER" HBox.hgrow="ALWAYS" styleClass="stat-card">
+                            <Label fx:id="pubStatTimeSavedValue" text="0s" styleClass="stat-value" />
+                            <Label text="TIME SAVED" styleClass="stat-label" />
+                        </VBox>
+                    </HBox>
+
+                    <Label text="UPLOADED RECIPES" styleClass="section-label" />
+                    <ListView fx:id="pubRecipesListView" VBox.vgrow="ALWAYS" />
+                </VBox>
+            </StackPane>
+        </Tab>
+    </TabPane>
+
+    <!-- Footer -->
+    <HBox spacing="10" alignment="CENTER_LEFT">
+        <Label fx:id="statusLabel" text="" wrapText="true" HBox.hgrow="ALWAYS" styleClass="settings-hint" />
+        <Button fx:id="btnClose" text="Close" onAction="#handleClose" prefWidth="90" prefHeight="32" />
+    </HBox>
+</VBox>

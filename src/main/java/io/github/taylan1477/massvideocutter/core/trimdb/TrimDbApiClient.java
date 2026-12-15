@@ -57,9 +57,18 @@ public class TrimDbApiClient {
                                 int episodeCount, String changeNote, Long editedByUserId, String createdAt) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
+    public record RecipeSummary(Long id, String series, String description, int version,
+                                int episodeCount, long downloadCount, double averageRating, int ratingCount) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record PublicProfile(Long id, String displayName, String avatarUrl, String bio, String rank,
                                 String customTitle, long score, long recipeCount, long totalDownloads,
-                                long totalVideosTrimmed, double totalSecondsSaved) {}
+                                long totalVideosTrimmed, double totalSecondsSaved,
+                                List<RecipeSummary> recipes) {
+        public PublicProfile {
+            recipes = recipes != null ? List.copyOf(recipes) : List.of();
+        }
+    }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record LeaderboardEntry(int position, Long userId, String displayName, String avatarUrl,
@@ -374,6 +383,69 @@ public class TrimDbApiClient {
             return mapper.readValue(response.body(), PublicProfile.class);
         }
         return null;
+    }
+
+    public UserProfile updateMyProfile(
+            String displayName,
+            String bio,
+            String avatarUrl,
+            String customTitle) throws IOException, InterruptedException {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("displayName", displayName != null ? displayName.trim() : "");
+        payload.put("bio", bio != null ? bio.trim() : "");
+        payload.put("avatarUrl", avatarUrl != null ? avatarUrl.trim() : "");
+        payload.put("customTitle", customTitle != null ? customTitle.trim() : "");
+
+        HttpRequest request = requestBuilder(baseUrl + "/api/users/me")
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(payload)))
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 200) {
+            return mapper.readValue(response.body(), UserProfile.class);
+        }
+        if (response.statusCode() == 401) {
+            throw new IOException("Sign in first (TrimDB -> My Profile & Account...)");
+        }
+        throw new IOException(extractServerError(response.statusCode(), response.body(), "Profile update failed"));
+    }
+
+    public boolean deleteRecipe(long recipeId) throws IOException, InterruptedException {
+        HttpRequest request = requestBuilder(baseUrl + "/api/recipes/" + recipeId)
+                .header("Accept", "application/json")
+                .DELETE()
+                .build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 200 || response.statusCode() == 204) {
+            return true;
+        }
+        if (response.statusCode() == 401) {
+            throw new IOException("Sign in required.");
+        }
+        if (response.statusCode() == 403) {
+            throw new IOException("You can only delete your own recipes.");
+        }
+        if (response.statusCode() == 404) {
+            throw new IOException("Recipe not found.");
+        }
+        throw new IOException(extractServerError(response.statusCode(), response.body(), "Delete recipe failed"));
+    }
+
+    private String extractServerError(int statusCode, String body, String fallbackPrefix) {
+        if (body != null && !body.isBlank()) {
+            try {
+                var tree = mapper.readTree(body);
+                if (tree.hasNonNull("message") && !tree.get("message").asText().isBlank()) {
+                    return tree.get("message").asText();
+                }
+                if (tree.hasNonNull("error") && !tree.get("error").asText().isBlank()) {
+                    return tree.get("error").asText();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return fallbackPrefix + " (HTTP " + statusCode + ")";
     }
 
     public List<LeaderboardEntry> getTopCreators(int limit) throws IOException, InterruptedException {

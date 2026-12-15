@@ -26,7 +26,9 @@ class FxmlBindingVerificationTest {
             "/io/github/taylan1477/massvideocutter/login_dialog.fxml",
             "/io/github/taylan1477/massvideocutter/settings.fxml",
             "/io/github/taylan1477/massvideocutter/trimdb_browser.fxml",
-            "/io/github/taylan1477/massvideocutter/export_dialog.fxml"
+            "/io/github/taylan1477/massvideocutter/export_dialog.fxml",
+            "/io/github/taylan1477/massvideocutter/profile_hub_dialog.fxml",
+            "/io/github/taylan1477/massvideocutter/edit_profile_dialog.fxml"
     );
 
     @Test

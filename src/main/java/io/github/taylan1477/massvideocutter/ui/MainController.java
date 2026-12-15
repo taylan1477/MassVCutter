@@ -58,6 +58,8 @@ public class MainController {
     @FXML private MenuItem manageSegmentsMenuItem;
     @FXML private MenuItem fetchAniSkipMenuItem;
     @FXML private MenuItem loginMenuItem;
+    @FXML private MenuItem leaderboardMenuItem;
+    @FXML private Button btnProfileBadge;
     @FXML private CheckBox chkSmartCut;
     @FXML private Label smartCutInfoIcon;
     @FXML private ProgressBar progressBar;
@@ -848,21 +850,106 @@ public class MainController {
 
     @FXML
     private void handleLoginDialog() {
-        dialogHelper.openLoginDialog(menuBar.getScene().getWindow());
-        refreshAccountMenuLabel();
+        openProfileHub(0);
+    }
+
+    @FXML
+    private void handleOpenProfileHub() {
+        openProfileHub(0);
+    }
+
+    @FXML
+    private void handleOpenLeaderboard() {
+        openProfileHub(1);
+    }
+
+    private void openProfileHub(int initialTab) {
+        try {
+            var loader = new javafx.fxml.FXMLLoader(java.util.Objects.requireNonNull(
+                    getClass().getResource("/io/github/taylan1477/massvideocutter/profile_hub_dialog.fxml")));
+            javafx.scene.Parent root = loader.load();
+
+            ProfileHubController controller = loader.getController();
+            controller.selectInitialTab(initialTab);
+
+            Stage hubStage = new Stage();
+            hubStage.setTitle("TrimDB Community Hub");
+            hubStage.initModality(Modality.APPLICATION_MODAL);
+            if (menuBar != null && menuBar.getScene() != null) {
+                hubStage.initOwner(menuBar.getScene().getWindow());
+            }
+            Scene scene = new Scene(root);
+            var cssUrl = getClass().getResource("/io/github/taylan1477/massvideocutter/css/style.css");
+            if (cssUrl != null) {
+                scene.getStylesheets().add(cssUrl.toExternalForm());
+            }
+            hubStage.setScene(scene);
+            hubStage.setResizable(true);
+            hubStage.showAndWait();
+
+            refreshAccountMenuLabel(controller.getLatestRank());
+            if (controller.getSelectedRecipeToApply() != null) {
+                recipeDialogCoordinator.applyRecipe(
+                        controller.getSelectedRecipeToApply(), "Profile recipe applied", this::selectMethodSilently);
+            }
+        } catch (Exception ex) {
+            infoLabel.setText("Error opening TrimDB Hub: " + ex.getMessage());
+        }
     }
 
     private void refreshAccountMenuLabel() {
-        if (loginMenuItem == null) {
-            return;
-        }
+        refreshAccountMenuLabel(null);
+    }
+
+    private void refreshAccountMenuLabel(String knownRank) {
         AppSettings settings = AppSettings.getInstance();
         if (settings.isLoggedIn()) {
-            String name = settings.getUserDisplayName().isBlank() ? settings.getUserEmail() : settings.getUserDisplayName();
-            loginMenuItem.setText("Account: " + (name.isBlank() ? "Signed In" : name));
+            String rawName = settings.getUserDisplayName().isBlank() ? settings.getUserEmail() : settings.getUserDisplayName();
+            String safeName = rawName.isBlank() ? "Signed In" : rawName;
+            if (loginMenuItem != null) {
+                loginMenuItem.setText("My Profile: " + safeName);
+            }
+            if (btnProfileBadge != null) {
+                if (knownRank != null && !knownRank.isBlank()) {
+                    btnProfileBadge.setText("\u25CF " + safeName + " \u00B7 " + knownRank);
+                } else {
+                    btnProfileBadge.setText("\u25CF " + safeName);
+                    fetchProfileRankAsync(safeName);
+                }
+            }
         } else {
-            loginMenuItem.setText("Account / Sign In...");
+            if (loginMenuItem != null) {
+                loginMenuItem.setText("My Profile & Account...");
+            }
+            if (btnProfileBadge != null) {
+                btnProfileBadge.setText("Sign In");
+            }
         }
+    }
+
+    private void fetchProfileRankAsync(String safeName) {
+        Thread worker = new Thread(() -> {
+            try {
+                TrimDbApiClient client = new TrimDbApiClient();
+                TrimDbApiClient.UserProfile me = client.getCurrentUser();
+                if (me == null || me.id() == null) {
+                    return;
+                }
+                TrimDbApiClient.PublicProfile profile = client.getPublicProfile(me.id());
+                if (profile != null && profile.rank() != null && !profile.rank().isBlank()) {
+                    String rank = profile.rank();
+                    Platform.runLater(() -> {
+                        if (AppSettings.getInstance().isLoggedIn() && btnProfileBadge != null) {
+                            btnProfileBadge.setText("\u25CF " + safeName + " \u00B7 " + rank);
+                        }
+                    });
+                }
+            } catch (Exception ignored) {
+                // Keep basic signed-in badge silently when TrimDB server is offline.
+            }
+        }, "trimdb-top-badge-rank");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     private void promptAutoSubmitRecipe(int detectedCount) {

@@ -209,6 +209,12 @@ public class RecipeDialogCoordinator {
         }
     }
 
+    public void applyRecipe(TrimRecipe recipe, String prefix, Consumer<TrimMethod> methodUpdater) {
+        if (recipe != null) {
+            applyRecipeToLoadedVideos(recipe, prefix, methodUpdater);
+        }
+    }
+
     private void applyRecipeToLoadedVideos(TrimRecipe recipe, String prefix, Consumer<TrimMethod> methodUpdater) {
         List<File> files = fileListView.getItems().stream()
                 .map(VideoItem::getFile)

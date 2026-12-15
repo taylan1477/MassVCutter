@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ProgressIndicator?>
+<?import javafx.scene.control.Separator?>
+<?import javafx.scene.control.TextArea?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.text.Font?>
+
+<VBox spacing="12" prefWidth="460" xmlns="http://javafx.com/javafx/23" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="io.github.taylan1477.massvideocutter.ui.EditProfileController">
+    <padding>
+        <Insets top="20" right="20" bottom="20" left="20" />
+    </padding>
+
+    <HBox alignment="CENTER_LEFT" spacing="10">
+        <Label text="Edit Profile" styleClass="settings-title">
+            <font><Font size="18.0" /></font>
+        </Label>
+        <Region HBox.hgrow="ALWAYS" />
+        <ProgressIndicator fx:id="savingIndicator" visible="false" maxWidth="22" maxHeight="22" />
+    </HBox>
+
+    <Separator />
+
+    <!-- Live Avatar Preview + URL -->
+    <HBox spacing="12" alignment="CENTER_LEFT">
+        <StackPane prefWidth="64" prefHeight="64" minWidth="64" minHeight="64" maxWidth="64" maxHeight="64" styleClass="avatar-circle">
+            <Label fx:id="avatarInitialsLabel" text="?" styleClass="avatar-initials" />
+            <ImageView fx:id="avatarPreviewView" fitWidth="64" fitHeight="64" preserveRatio="false" visible="false" />
+        </StackPane>
+        <VBox spacing="6" HBox.hgrow="ALWAYS">
+            <Label text="AVATAR URL (HTTPS)" styleClass="section-label" />
+            <HBox spacing="6" alignment="CENTER_LEFT">
+                <TextField fx:id="avatarUrlField" HBox.hgrow="ALWAYS" promptText="https://... (optional)" />
+                <Button fx:id="btnPreviewAvatar" text="Preview" onAction="#handlePreviewAvatar" prefHeight="30" />
+            </HBox>
+        </VBox>
+    </HBox>
+
+    <VBox spacing="4">
+        <Label text="DISPLAY NAME" styleClass="section-label" />
+        <TextField fx:id="displayNameField" promptText="Display Name" prefHeight="32" />
+    </VBox>
+
+    <VBox spacing="4">
+        <Label text="CUSTOM TITLE (OPTIONAL)" styleClass="section-label" />
+        <TextField fx:id="customTitleField" promptText="e.g. Anime Archivist" prefHeight="32" />
+    </VBox>
+
+    <VBox spacing="4">
+        <HBox alignment="CENTER_LEFT">
+            <Label text="BIO" styleClass="section-label" />
+            <Region HBox.hgrow="ALWAYS" />
+            <Label fx:id="bioCounterLabel" text="0 / 500" styleClass="settings-hint" />
+        </HBox>
+        <TextArea fx:id="bioArea" prefRowCount="4" wrapText="true" promptText="Tell the community about yourself..." />
+    </VBox>
+
+    <Label fx:id="errorLabel" text="" wrapText="true" styleClass="error-hint" />
+
+    <Separator />
+
+    <HBox spacing="10" alignment="CENTER_RIGHT">
+        <Button fx:id="btnCancel" text="Cancel" onAction="#handleCancel" prefWidth="90" prefHeight="34" />
+        <Button fx:id="btnSave" text="Save" onAction="#handleSave" prefWidth="100" prefHeight="34" styleClass="action-button" />
+    </HBox>
+</VBox>

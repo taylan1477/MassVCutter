@@ -26,37 +26,45 @@
    <!-- TOP: Menu + Progress -->
    <top>
       <VBox maxHeight="-Infinity" BorderPane.alignment="CENTER">
-         <MenuBar fx:id="menuBar" maxHeight="-Infinity" minHeight="-Infinity" prefHeight="26.0">
-            <Menu mnemonicParsing="false" text="File">
-               <MenuItem mnemonicParsing="false" text="Open" onAction="#handleImportButtonAction" />
-               <SeparatorMenuItem />
-               <MenuItem mnemonicParsing="false" text="Import Trim Recipe..." onAction="#handleImportRecipe" />
-               <MenuItem mnemonicParsing="false" text="Export Trim Recipe..." onAction="#handleExportRecipe" />
-               <MenuItem fx:id="nonDestructiveExportMenuItem" mnemonicParsing="false" text="Non-Destructive Export (EDL / Jellyfin / MKV XML)..." onAction="#handleNonDestructiveExport" />
-               <MenuItem mnemonicParsing="false" text="Close" />
-            </Menu>
-            <Menu mnemonicParsing="false" text="Edit">
-               <MenuItem fx:id="undoMenuItem" mnemonicParsing="false" text="Undo Marker (Ctrl+Z)" onAction="#handleUndo" />
-               <MenuItem fx:id="redoMenuItem" mnemonicParsing="false" text="Redo Marker (Ctrl+Y)" onAction="#handleRedo" />
-               <SeparatorMenuItem />
-               <MenuItem fx:id="previewOutputMenuItem" mnemonicParsing="false" text="Preview Output..." onAction="#handlePreviewOutput" />
-               <MenuItem fx:id="learnTemplateMenuItem" mnemonicParsing="false" text="Learn Template &amp; Apply to All" onAction="#handleLearnTemplate" />
-               <MenuItem fx:id="manageSegmentsMenuItem" mnemonicParsing="false" text="Manage Skip Segments (Cold Open/OP/ED)..." onAction="#handleManageSegments" />
-               <SeparatorMenuItem />
-               <MenuItem mnemonicParsing="false" text="Delete Selected" />
-               <MenuItem mnemonicParsing="false" text="Clear All" />
-               <SeparatorMenuItem />
-               <MenuItem mnemonicParsing="false" text="Settings..." onAction="#handleSettings" />
-            </Menu>
-            <Menu mnemonicParsing="false" text="TrimDB">
-               <MenuItem mnemonicParsing="false" text="Browse TrimDB..." onAction="#handleBrowseTrimDb" />
-               <MenuItem fx:id="fetchAniSkipMenuItem" mnemonicParsing="false" text="Fetch OP/ED from AniSkip..." onAction="#handleFetchAniSkip" />
-               <MenuItem fx:id="loginMenuItem" mnemonicParsing="false" text="Account / Sign In..." onAction="#handleLoginDialog" />
-            </Menu>
-            <Menu mnemonicParsing="false" text="Help">
-               <MenuItem mnemonicParsing="false" text="About" onAction="#handleAbout" />
-            </Menu>
-         </MenuBar>
+         <HBox alignment="CENTER_LEFT" styleClass="top-menu-bar">
+            <MenuBar fx:id="menuBar" HBox.hgrow="ALWAYS" maxHeight="-Infinity" minHeight="-Infinity" prefHeight="28.0">
+               <Menu mnemonicParsing="false" text="File">
+                  <MenuItem mnemonicParsing="false" text="Open" onAction="#handleImportButtonAction" />
+                  <SeparatorMenuItem />
+                  <MenuItem mnemonicParsing="false" text="Import Trim Recipe..." onAction="#handleImportRecipe" />
+                  <MenuItem mnemonicParsing="false" text="Export Trim Recipe..." onAction="#handleExportRecipe" />
+                  <MenuItem fx:id="nonDestructiveExportMenuItem" mnemonicParsing="false" text="Non-Destructive Export (EDL / Jellyfin / MKV XML)..." onAction="#handleNonDestructiveExport" />
+                  <MenuItem mnemonicParsing="false" text="Close" />
+               </Menu>
+               <Menu mnemonicParsing="false" text="Edit">
+                  <MenuItem fx:id="undoMenuItem" mnemonicParsing="false" text="Undo Marker (Ctrl+Z)" onAction="#handleUndo" />
+                  <MenuItem fx:id="redoMenuItem" mnemonicParsing="false" text="Redo Marker (Ctrl+Y)" onAction="#handleRedo" />
+                  <SeparatorMenuItem />
+                  <MenuItem fx:id="previewOutputMenuItem" mnemonicParsing="false" text="Preview Output..." onAction="#handlePreviewOutput" />
+                  <MenuItem fx:id="learnTemplateMenuItem" mnemonicParsing="false" text="Learn Template &amp; Apply to All" onAction="#handleLearnTemplate" />
+                  <MenuItem fx:id="manageSegmentsMenuItem" mnemonicParsing="false" text="Manage Skip Segments (Cold Open/OP/ED)..." onAction="#handleManageSegments" />
+                  <SeparatorMenuItem />
+                  <MenuItem mnemonicParsing="false" text="Delete Selected" />
+                  <MenuItem mnemonicParsing="false" text="Clear All" />
+                  <SeparatorMenuItem />
+                  <MenuItem mnemonicParsing="false" text="Settings..." onAction="#handleSettings" />
+               </Menu>
+               <Menu mnemonicParsing="false" text="TrimDB">
+                  <MenuItem mnemonicParsing="false" text="Browse TrimDB..." onAction="#handleBrowseTrimDb" />
+                  <MenuItem fx:id="fetchAniSkipMenuItem" mnemonicParsing="false" text="Fetch OP/ED from AniSkip..." onAction="#handleFetchAniSkip" />
+                  <MenuItem fx:id="loginMenuItem" mnemonicParsing="false" text="My Profile &amp; Account..." onAction="#handleLoginDialog" />
+                  <MenuItem fx:id="leaderboardMenuItem" mnemonicParsing="false" text="Leaderboard..." onAction="#handleOpenLeaderboard" />
+               </Menu>
+               <Menu mnemonicParsing="false" text="Help">
+                  <MenuItem mnemonicParsing="false" text="About" onAction="#handleAbout" />
+               </Menu>
+            </MenuBar>
+            <Button fx:id="btnProfileBadge" mnemonicParsing="false" text="Sign In" onAction="#handleOpenProfileHub" styleClass="profile-badge-button">
+               <HBox.margin>
+                  <Insets right="8.0" left="6.0" />
+               </HBox.margin>
+            </Button>
+         </HBox>
          <ProgressBar fx:id="progressBar" prefHeight="5.0" maxWidth="Infinity" progress="0.0" />
       </VBox>
    </top>

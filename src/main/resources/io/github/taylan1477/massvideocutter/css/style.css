@@ -899,3 +899,152 @@
     -fx-text-fill: #aaaaaa;
     -fx-font-size: 11px;
 }
+
+/* Top Bar + Profile / Rank Pill */
+.top-menu-bar {
+    -fx-background-color: #252525;
+}
+.profile-badge-button {
+    -fx-background-color: #1e1e1e;
+    -fx-text-fill: #FFD580;
+    -fx-border-color: #444444;
+    -fx-border-radius: 999px;
+    -fx-background-radius: 999px;
+    -fx-padding: 3px 12px;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+.profile-badge-button:hover {
+    -fx-border-color: #FFA500;
+    -fx-background-color: rgba(255, 165, 0, 0.14);
+}
+
+/* TrimDB Community Hub + Profile */
+.hub-tab-pane .tab-header-background {
+    -fx-background-color: #1a1a1a;
+}
+.hub-tab-pane .tab {
+    -fx-background-color: #252525;
+    -fx-border-color: #333333;
+    -fx-border-radius: 6px 6px 0 0;
+    -fx-background-radius: 6px 6px 0 0;
+    -fx-padding: 6px 16px;
+}
+.hub-tab-pane .tab:selected {
+    -fx-background-color: #2f2616;
+    -fx-border-color: #FFA500;
+}
+.hub-tab-pane .tab-label {
+    -fx-text-fill: #e0e0e0;
+    -fx-font-weight: bold;
+}
+.hub-tab-pane .tab:selected .tab-label {
+    -fx-text-fill: #FFA500;
+}
+.profile-hero-card {
+    -fx-background-color: #242424;
+    -fx-border-color: #383838;
+    -fx-border-radius: 10px;
+    -fx-background-radius: 10px;
+    -fx-padding: 14px;
+}
+.avatar-circle {
+    -fx-background-color: #2d2412;
+    -fx-border-color: #FFA500;
+    -fx-border-width: 2px;
+    -fx-border-radius: 999px;
+    -fx-background-radius: 999px;
+}
+.avatar-initials {
+    -fx-text-fill: #FFA500;
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+}
+.profile-name-label {
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 17px;
+    -fx-font-weight: bold;
+}
+.rank-badge {
+    -fx-padding: 2px 9px;
+    -fx-border-radius: 999px;
+    -fx-background-radius: 999px;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+.custom-title-badge {
+    -fx-background-color: #303030;
+    -fx-border-color: #555555;
+    -fx-text-fill: #d0d0d0;
+    -fx-padding: 2px 8px;
+    -fx-border-radius: 999px;
+    -fx-background-radius: 999px;
+    -fx-font-size: 11px;
+}
+.xp-progress-bar .track {
+    -fx-background-color: #161616;
+    -fx-background-radius: 4px;
+}
+.xp-progress-bar .bar {
+    -fx-background-color: #FFA500;
+    -fx-background-radius: 4px;
+}
+.xp-progress-label {
+    -fx-text-fill: #bbbbbb;
+    -fx-font-size: 11px;
+}
+.stat-card {
+    -fx-background-color: #242424;
+    -fx-border-color: #353535;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+    -fx-padding: 10px 8px;
+}
+.stat-value {
+    -fx-text-fill: #FFA500;
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+}
+.stat-label {
+    -fx-text-fill: #999999;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+}
+.leaderboard-row {
+    -fx-padding: 4px 6px;
+    -fx-cursor: hand;
+}
+.medal-gold {
+    -fx-text-fill: #FFD700;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+.medal-silver {
+    -fx-text-fill: #D0D7DE;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+.medal-bronze {
+    -fx-text-fill: #CD7F32;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+.danger-button-small {
+    -fx-background-color: rgba(244, 67, 54, 0.16);
+    -fx-border-color: #F44336;
+    -fx-text-fill: #FF8A80;
+    -fx-border-radius: 6px;
+    -fx-background-radius: 6px;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+.danger-button-small:hover {
+    -fx-background-color: #F44336;
+    -fx-text-fill: #ffffff;
+}
+.error-hint {
+    -fx-text-fill: #FF8A80;
+    -fx-font-size: 11px;
+}
