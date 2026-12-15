@@ -23,10 +23,10 @@ A JavaFX-based desktop application (with headless automation CLI & watch-folder 
 - **Modern Desktop UX** - Resizable `SplitPane`, Timeline Zoom (`1.0x–10.0x`), async Thumbnail Strip, Waveform caching, Marker Undo/Redo (`Ctrl+Z`/`Ctrl+Y`), Output Preview, Status Filter, TR/EN i18n, System Tray notifications, and fast (`~1.1s`) MKV `-c:a copy` preview remuxing
 
 - **One-Click Windows Packaging & Dual Launchers (`v1.7.0`)** - Self-contained `jpackage` `.msi` installer & portable `.zip` bundling a slimmed `jlink` Java 23 runtime + portable `ffmpeg`/`ffprobe`, shipping both `MassVideoCutter.exe` (GUI) and `mvc.exe` (console CLI) with `add-to-path.ps1` and automated GitHub Releases CI (`.github/workflows/release.yml`)
-- **Pre-v2.0.0 Security Hardening** - Prod secret fail-fast (`JwtTokenService`), hardened Docker Compose (`127.0.0.1` binding + `read_only` + `cap_drop: ALL`), FFmpeg `-protocol_whitelist file,pipe`, symlink/path guards, and SHA-256 verified CI release packaging ([SECURITY_AUDIT_REPORT.md](SECURITY_AUDIT_REPORT.md))
+- **Pre-v2.0.0 Security Hardening** - Prod secret fail-fast (`JwtTokenService`), hardened Docker Compose (`127.0.0.1` binding + `read_only` + `cap_drop: ALL`), FFmpeg `-protocol_whitelist file,pipe`, symlink/path guards, and SHA-256 verified CI release packaging ([SECURITY_AUDIT_REPORT.md](docs/SECURITY_AUDIT_REPORT.md))
 
 ### Upcoming Milestones
-> See [RoadtoRelease.md](docs/RoadtoRelease.md) ([Turkish](docs/Gereksiz/T%C3%BCrk%C3%A7e/%5BTR%5DRoadtoRelease.md)) and [TRIMDB_ROADMAP.md](docs/TRIMDB_ROADMAP.md) ([Turkish](docs/Gereksiz/T%C3%BCrk%C3%A7e/%5BTR%5DTRIMDB_ROADMAP.md)) for full details.
+> See [RoadtoRelease.md](docs/RoadtoRelease.md) ([Turkish](docs/Gereksiz/T%C3%BCrk%C3%A7e/%5BTR%5DRoadtoRelease.md)) and [MANUAL_SETUP.md](docs/MANUAL_SETUP.md) for full details.
 - **`v2.0.0`** - Public `$0` free-tier Cloud Deployment (HTTPS + Google OAuth *Publish app*) & TrimDB Web Portal (GitHub Pages)
 - **`v3.0.0`** - Next-Gen Desktop Client & Native Playback Engine (**Tauri v2 + embedded `mpv`/`ffmpeg`**; fallback: `libmpv`/`vlcj` in JavaFX)
 
@@ -196,7 +196,6 @@ trimdb-server/                          # Spring Boot 4 + PostgreSQL 15 + Flyway
 - [x] Centralized exception handling & SLF4J / Logback logging
 - [x] **Unit & Integration Tests** - `124` desktop JUnit 5 tests + `24` backend tests
 - [x] **CI Workflow** - GitHub Actions Maven build & test pipeline (`.github/workflows/ci.yml`)
-- [x] **Changelog & Contributing Guide** - [CHANGELOG.md](docs/CHANGELOG.md) & [CONTRIBUTING.md](docs/CONTRIBUTING.md)
 - [x] **One-Click Installer & Release Workflow (`v1.7.0`)** - `jpackage` `.msi`/portable `.zip` + GitHub Releases automation (`.github/workflows/release.yml`)
 
 ### Planned 📋
@@ -283,7 +282,7 @@ User filenames may differ. TrimDB matches episodes by:
 - **User Profiles & Hub** - Login via Google, set avatars and bios
 - **Gamification** - Earn ranks like "Arşiv Ustası" and compete in creator/trimmer leaderboards
 
-> 📋 **See [TrimDB Implementation Plan](docs/TRIMDB_ROADMAP.md) and [Road to Release](docs/RoadtoRelease.md) for technical details**
+> 📋 **See [Road to Release](docs/RoadtoRelease.md) and [Manual Setup Guide](docs/MANUAL_SETUP.md) for technical & setup details**
 
 ---
 

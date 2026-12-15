@@ -2,7 +2,6 @@
 
 > Comprehensive post-`v1.0.0` engineering roadmap covering Core Video Engine upgrades, TrimDB Ecosystem growth, Zero-Cost Cloud Launch (`v2.0.0`), and the Next-Generation Native Desktop Architecture (`v3.0.0`).
 >
-> - Previous Foundation & TrimDB Plan: [TRIMDB_ROADMAP.md](TRIMDB_ROADMAP.md)
 > - Turkish Mirror: [\[TR\]RoadtoRelease.md](Gereksiz/T%C3%BCrk%C3%A7e/%5BTR%5DRoadtoRelease.md)
 
 ---
@@ -25,7 +24,7 @@
 - **One-Click Windows Packaging & Dual Launchers (`v1.7.0`):** `FFmpegBinaryLoader`, dual `jpackage` launchers (`MassVideoCutter.exe` GUI + `mvc.exe` console CLI), local build script (`scripts/build-windows-package.ps1`), PATH helper (`packaging/add-to-path.ps1`), and automated GitHub Releases CI (`.github/workflows/release.yml` with pinned WiX `3.14.1` and SHA-256 verified FFmpeg `7.1.1`).
 - **Desktop UX (`JavaFX 23`):** Modularized `MainController`, resizable `SplitPane`, Timeline Zoom (`1.0x–10.0x`), async Thumbnail Strip, Marker Undo/Redo (`Ctrl+Z`/`Ctrl+Y`), modal Output Preview, Status Filter, TR/EN i18n, System Tray notifications, `~1.1s` fast MKV `-c:a copy` preview remuxing, and TrimDB Community Hub (`ProfileHubController`, `EditProfileController` with local `128x128` PNG avatar upload, `RankProgressHelper`).
 - **TrimDB Server (`Spring Boot 4` + `PostgreSQL 15`):** `Java 21` bytecode on `Java 25 LTS` Docker/CI runtime, Flyway migrations (`V1`–`V5` including `skip_segments` and local `128x128` PNG `avatar_data` storage), Google OAuth2 + RFC 8252 Authorization Code + PKCE (`S256`) + `state` loopback login, HS256 JWT auth with strict `prod` secret validation, rate limiting, Bean Validation, comments, recipe versioning & merge (`RecipeEpisodeMerger`), profiles/ranks/leaderboards, anonymous telemetry, and hardened Docker Compose stack (`127.0.0.1` binding, `read_only`, `cap_drop: ALL`).
-- **Quality & Security:** Post-Wave-2 & Pre-v2.0.0 Full-Stack Security Hardening Audit ([SECURITY_AUDIT_REPORT.md](../SECURITY_AUDIT_REPORT.md)), GitHub Actions CI ([.github/workflows/ci.yml](../.github/workflows/ci.yml)), `124` desktop unit tests + `24` backend integration/security tests.
+- **Quality & Security:** Post-Wave-2 & Pre-v2.0.0 Full-Stack Security Hardening Audit ([SECURITY_AUDIT_REPORT.md](SECURITY_AUDIT_REPORT.md)), GitHub Actions CI ([.github/workflows/ci.yml](../.github/workflows/ci.yml)), `124` desktop unit tests + `24` backend integration/security tests.
 
 ---
 
@@ -128,7 +127,7 @@ flowchart TD
 - **Goal:** Eliminate manual Java 23 or FFmpeg setup for end users with a self-contained Windows installer, and harden both server and desktop stacks prior to public cloud deployment.
 - **Technical Scope:**
   - `FFmpegBinaryLoader`, dual `jpackage` launchers (`MassVideoCutter.exe` GUI + `mvc.exe` console CLI), local packaging script (`scripts/build-windows-package.ps1`), PATH helper (`packaging/add-to-path.ps1`), and automated `.github/workflows/release.yml` (pinned WiX `3.14.1` and SHA-256 verified FFmpeg `7.1.1`) producing `.msi` and portable `.zip` artifacts.
-  - Pre-v2.0.0 Security Hardening Sprint ([SECURITY_AUDIT_REPORT.md](../SECURITY_AUDIT_REPORT.md)): `JwtTokenService` strict `prod` secret checks, Docker Compose `127.0.0.1` binding + `read_only` + `cap_drop: ALL`, `Java 21` bytecode on `Java 25 LTS` Docker/CI server runtime, RFC 8252 PKCE (`S256`) + `state` OAuth exchange, Flyway `V5` + local `128x128` PNG avatar uploads, FFmpeg `-protocol_whitelist file,pipe` & concat/symlink/path guards, and desktop CVE dependency upgrades.
+  - Pre-v2.0.0 Security Hardening Sprint ([SECURITY_AUDIT_REPORT.md](SECURITY_AUDIT_REPORT.md)): `JwtTokenService` strict `prod` secret checks, Docker Compose `127.0.0.1` binding + `read_only` + `cap_drop: ALL`, `Java 21` bytecode on `Java 25 LTS` Docker/CI server runtime, RFC 8252 PKCE (`S256`) + `state` OAuth exchange, Flyway `V5` + local `128x128` PNG avatar uploads, FFmpeg `-protocol_whitelist file,pipe` & concat/symlink/path guards, and desktop CVE dependency upgrades.
 - **Definition of Done:**
   - Self-contained Windows `.msi` / portable `.zip` builds run both `MassVideoCutter.exe` and `mvc.exe` cleanly, and all `124` desktop + `24` backend security/integration tests pass.
 
