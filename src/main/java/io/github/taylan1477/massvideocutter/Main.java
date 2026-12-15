@@ -1,6 +1,7 @@
 package io.github.taylan1477.massvideocutter;
 
 import io.github.taylan1477.massvideocutter.core.ffmpeg.FFmpegWrapper;
+import io.github.taylan1477.massvideocutter.core.trimdb.TrimDbApiClient;
 import io.github.taylan1477.massvideocutter.util.AppVersion;
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -63,6 +64,9 @@ public class Main extends Application {
 
         // Check FFmpeg availability after UI is shown
         checkFFmpegAvailability();
+
+        // Warm up TrimDB API asynchronously in the background (harmless if offline)
+        new TrimDbApiClient().warmUpAsync();
     }
 
     /**

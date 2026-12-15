@@ -184,4 +184,38 @@ class TrimDbApiClientAuthTest {
             mockApi.stop(0);
         }
     }
+
+    @Test
+    void warmUpAsyncReturnsTrueOn200AndFalseOnFailure() throws Exception {
+        HttpServer upServer = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        upServer.createContext("/api/health", exchange -> {
+            byte[] resp = "{\"status\":\"UP\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, resp.length);
+            try (OutputStream os = exchange.getResponseBody()) { os.write(resp); }
+        });
+        upServer.start();
+        try {
+            String baseUrl = "http://127.0.0.1:" + upServer.getAddress().getPort();
+            TrimDbApiClient client = new TrimDbApiClient(baseUrl, "");
+            assertTrue(client.warmUpAsync().get(5, TimeUnit.SECONDS));
+        } finally {
+            upServer.stop(0);
+        }
+
+        HttpServer failingServer = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        failingServer.createContext("/api/health", exchange -> {
+            exchange.sendResponseHeaders(503, -1);
+            exchange.close();
+        });
+        failingServer.start();
+        try {
+            String failingUrl = "http://127.0.0.1:" + failingServer.getAddress().getPort();
+            assertFalse(new TrimDbApiClient(failingUrl, "").warmUpAsync().get(5, TimeUnit.SECONDS));
+        } finally {
+            failingServer.stop(0);
+        }
+
+        // Unreachable port returns false quietly without throwing
+        assertFalse(new TrimDbApiClient("http://127.0.0.1:1", "").warmUpAsync().get(5, TimeUnit.SECONDS));
+    }
 }

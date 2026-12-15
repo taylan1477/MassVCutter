@@ -20,7 +20,7 @@ RUN chown appuser:appgroup /app/app.jar
 USER appuser
 EXPOSE 8081
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:8081/api/health | grep -q '"UP"' || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
+  CMD sh -c 'wget -qO- "http://127.0.0.1:${PORT:-${SERVER_PORT:-8081}}/api/health" | grep -q "\"UP\"" || exit 1'
 
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-XX:+ExitOnOutOfMemoryError", "-jar", "/app/app.jar"]
+ENTRYPOINT ["java", "-XX:+UseSerialGC", "-XX:MaxRAMPercentage=60.0", "-XX:MaxMetaspaceSize=112m", "-XX:+ExitOnOutOfMemoryError", "-jar", "/app/app.jar"]

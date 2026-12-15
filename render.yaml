@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: massvideocutter-trimdb
+    runtime: docker
+    rootDir: trimdb-server
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: frankfurt
+    healthCheckPath: /api/health
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: TRIMDB_TRUST_PROXY
+        value: "true"
+      - key: TRIMDB_DEV_LOGIN_ENABLED
+        value: "false"
+      - key: TRIMDB_CORS_ALLOWED_ORIGINS
+        value: https://taylan1477.github.io
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: TRIMDB_JWT_SECRET
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false

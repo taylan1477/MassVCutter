@@ -17,6 +17,12 @@ server:
 spring:
   datasource:
     password: ${SPRING_DATASOURCE_PASSWORD}
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 0
+      idle-timeout: 120000
+      connection-timeout: 30000
+      max-lifetime: 600000
   jpa:
     show-sql: false
   servlet:
@@ -28,6 +34,10 @@ trimdb:
   auth:
     jwt-secret: ${TRIMDB_JWT_SECRET}
     dev-login-enabled: false
+  rate-limit:
+    trust-proxy: ${TRIMDB_TRUST_PROXY:true}
+  cors:
+    allowed-origins: ${TRIMDB_CORS_ALLOWED_ORIGINS:https://taylan1477.github.io}
 
 logging:
   level:

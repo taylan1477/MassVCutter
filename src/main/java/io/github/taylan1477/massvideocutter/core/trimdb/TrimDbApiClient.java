@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * HTTP client for communicating with the TrimDB REST API.
@@ -33,7 +34,8 @@ import java.util.Map;
 public class TrimDbApiClient {
 
     private static final Logger logger = LoggerFactory.getLogger(TrimDbApiClient.class);
-    private static final Duration TIMEOUT = Duration.ofSeconds(15);
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(15);
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(65);
 
     private final HttpClient httpClient;
     private final ObjectMapper mapper;
@@ -89,7 +91,7 @@ public class TrimDbApiClient {
         this.baseUrl = normalizeBaseUrl(baseUrl);
         this.authToken = authToken != null ? authToken : "";
         this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(TIMEOUT)
+                .connectTimeout(CONNECT_TIMEOUT)
                 .build();
         this.mapper = new ObjectMapper();
         this.mapper.registerModule(new JavaTimeModule());
@@ -283,7 +285,7 @@ public class TrimDbApiClient {
         ));
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(baseUrl + "/api/auth/exchange"))
-                .timeout(TIMEOUT)
+                .timeout(REQUEST_TIMEOUT)
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body))
@@ -623,10 +625,35 @@ public class TrimDbApiClient {
         return Collections.emptyList();
     }
 
+    /**
+     * Sends a non-blocking /api/health warm-up ping so cold-sleeping cloud instances
+     * (e.g., Render Free) begin booting as soon as the desktop app launches without
+     * waking PostgreSQL or blocking UI startup.
+     */
+    public CompletableFuture<Boolean> warmUpAsync() {
+        try {
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(baseUrl + "/api/health"))
+                    .timeout(REQUEST_TIMEOUT)
+                    .header("Accept", "application/json")
+                    .GET()
+                    .build();
+            return httpClient.sendAsync(request, HttpResponse.BodyHandlers.discarding())
+                    .thenApply(resp -> resp.statusCode() == 200)
+                    .exceptionally(ex -> {
+                        logger.debug("TrimDB warm-up ping skipped/failed for {}: {}", baseUrl, ex.getMessage());
+                        return false;
+                    });
+        } catch (Exception e) {
+            logger.debug("TrimDB warm-up ping could not start for {}: {}", baseUrl, e.getMessage());
+            return CompletableFuture.completedFuture(false);
+        }
+    }
+
     private HttpRequest.Builder requestBuilder(String url) {
         HttpRequest.Builder builder = HttpRequest.newBuilder()
                 .uri(URI.create(url))
-                .timeout(TIMEOUT);
+                .timeout(REQUEST_TIMEOUT);
         if (authToken != null && !authToken.isBlank()) {
             builder.header("Authorization", "Bearer " + authToken.trim());
         }
