@@ -65,9 +65,6 @@ public class TimelineControl extends Pane {
     private static final Color END_MARKER_COLOR = Color.web("#FF4444");
     private static final Color PLAYHEAD_COLOR = Color.web("#FFFFFF");
 
-    // FFmpeg path
-    private static final String FFMPEG_PATH = "C:/Projeler/HelperTools/ffmpeg-7.1.1/bin/ffmpeg.exe";
-
     // Drag state
     private enum DragTarget { NONE, START, END, PLAYHEAD }
     private DragTarget dragging = DragTarget.NONE;
@@ -159,7 +156,8 @@ public class TimelineControl extends Pane {
         int sampleCount = 400; // More bars = more detail
         List<Short> rawSamples = new ArrayList<>();
 
-        ProcessBuilder pb = new ProcessBuilder(buildWaveformCommand(FFMPEG_PATH, videoPath));
+        ProcessBuilder pb = new ProcessBuilder(buildWaveformCommand(
+                io.github.taylan1477.massvideocutter.core.ffmpeg.FFmpegWrapper.getExecutablePath(), videoPath));
         pb.redirectErrorStream(false);
         pb.redirectError(ProcessBuilder.Redirect.DISCARD);
 

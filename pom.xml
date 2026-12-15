@@ -6,7 +6,7 @@
 
     <groupId>io.github.taylan1477</groupId>
     <artifactId>MassVideoCutter</artifactId>
-    <version>1.0.0</version>
+    <version>1.7.0</version>
     <name>MassVideoCutter</name>
 
     <properties>
@@ -15,8 +15,8 @@
         <maven.compiler.source>23</maven.compiler.source>
         <maven.compiler.target>23</maven.compiler.target>
         <junit.version>5.10.2</junit.version>
-        <!-- JavaFX version -->
-        <javafx.version>23</javafx.version>
+        <!-- JavaFX version (aligned across controls/fxml/media for jpackage staging) -->
+        <javafx.version>23.0.2</javafx.version>
     </properties>
 
     <dependencies>
@@ -33,7 +33,7 @@
         <dependency>
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-media</artifactId>
-            <version>23.0.2</version>
+            <version>${javafx.version}</version>
         </dependency>
 
         <dependency>
@@ -100,6 +100,19 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.5</version>
             </plugin>
+            <!-- Executable JAR Manifest -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.4.2</version>
+                <configuration>
+                    <archive>
+                        <manifest>
+                            <mainClass>io.github.taylan1477.massvideocutter.Launcher</mainClass>
+                        </manifest>
+                    </archive>
+                </configuration>
+            </plugin>
             <!-- JavaFX Maven Plugin -->
             <plugin>
                 <groupId>org.openjfx</groupId>
@@ -111,7 +124,7 @@
                         <id>default-cli</id>
                         <configuration>
                             <!-- Main class fully qualified name -->
-                            <mainClass>io.github.taylan1477.massvideocutter.Main</mainClass>
+                            <mainClass>io.github.taylan1477.massvideocutter.Launcher</mainClass>
                             <launcher>app</launcher>
                             <jlinkZipName>app</jlinkZipName>
                             <jlinkImageName>app</jlinkImageName>

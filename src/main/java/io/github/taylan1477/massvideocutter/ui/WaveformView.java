@@ -33,9 +33,6 @@ public class WaveformView extends Pane {
     private static final Color WAVEFORM_COLOR_START = Color.web("#00D4FF", 0.8);
     private static final Color WAVEFORM_COLOR_END = Color.web("#FF6B00", 0.8);
     private static final Color BACKGROUND_COLOR = Color.web("#1a1a1a");
-    
-    // FFmpeg path
-    private static final String FFMPEG_PATH = "C:/Projeler/HelperTools/ffmpeg-7.1.1/bin/ffmpeg.exe";
 
     public WaveformView() {
         canvas = new Canvas();
@@ -83,7 +80,7 @@ public class WaveformView extends Pane {
         
         // FFmpeg command to extract audio peaks
         ProcessBuilder pb = new ProcessBuilder(
-            FFMPEG_PATH,
+            io.github.taylan1477.massvideocutter.core.ffmpeg.FFmpegWrapper.getExecutablePath(),
             "-i", videoPath,
             "-ac", "1",                          // Mono
             "-filter:a", "aresample=8000",       // Low sample rate

@@ -185,7 +185,7 @@ public class MainController {
                 payload.secondsSaved(),
                 payload.bytesSaved(),
                 payload.trimMethod(),
-                "1.0.0"
+                io.github.taylan1477.massvideocutter.util.AppVersion.CURRENT
         ));
         batchCoordinator.setAutoSubmitPromptConsumer(this::promptAutoSubmitRecipe);
 

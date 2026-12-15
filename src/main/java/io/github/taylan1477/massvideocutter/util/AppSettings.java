@@ -157,7 +157,10 @@ public class AppSettings {
     public void setOutputDirectory(String dir) { this.outputDirectory = dir != null ? dir : ""; }
 
     public String getFfmpegPath() { return ffmpegPath; }
-    public void setFfmpegPath(String path) { this.ffmpegPath = path != null ? path : ""; }
+    public void setFfmpegPath(String path) {
+        this.ffmpegPath = path != null ? path : "";
+        FFmpegBinaryLoader.invalidateCache();
+    }
 
     public String getLastOpenedDirectory() { return lastOpenedDirectory; }
     public void setLastOpenedDirectory(String dir) { this.lastOpenedDirectory = dir != null ? dir : ""; }

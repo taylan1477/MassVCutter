@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import io.github.taylan1477.massvideocutter.model.TrimRecipe;
 import io.github.taylan1477.massvideocutter.util.AppSettings;
+import io.github.taylan1477.massvideocutter.util.AppVersion;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -310,7 +311,7 @@ public class TrimDbApiClient {
             payload.put("secondsSaved", Math.max(0.0, secondsSaved));
             payload.put("bytesSaved", Math.max(0L, bytesSaved));
             payload.put("trimMethod", trimMethod != null ? trimMethod : "UNKNOWN");
-            payload.put("appVersion", appVersion != null ? appVersion : "1.0.0");
+            payload.put("appVersion", appVersion != null ? appVersion : AppVersion.CURRENT);
 
             String json = mapper.writeValueAsString(payload);
             HttpRequest request = requestBuilder(baseUrl + "/api/telemetry/events")

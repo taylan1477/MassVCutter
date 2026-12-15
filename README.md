@@ -1,39 +1,48 @@
 # Mass Video Cutter Tool
 
-> **Batch video trimming with intelligent intro/outro detection**
+> **Batch video trimming with intelligent intro/outro detection, multi-segment Smart Cut, and TrimDB community recipes**
 
-A JavaFX-based desktop application for automatically detecting and removing intros, outros, and unnecessary segments from video archives. Perfect for anime series, TV shows, and movie collections.
+A JavaFX-based desktop application (with headless automation CLI & watch-folder daemon) for automatically detecting and removing intros, outros, cold opens, recaps, and previews from video archives. Perfect for anime series, TV shows, and movie collections.
 
 ## ✨ Features
 
-### Currently Implemented
-- **Manual Trim** - Set custom start/end points with draggable timeline markers
-- **Audio Analysis (Anime Mode)** - Volume-based intro/outro detection using FFmpeg astats
-- **TrimDB Online Library & Browser** - Search, download, upload, rate (1-5★), and report community trim recipes
-- **Offline Trim Recipes** - Export/import .trimrecipe JSON files with episode auto-matching
-- **Batch Processing** - Analyze and trim multiple videos with detection caching
-- **Drag & Drop** - Import videos by dragging files into the app
-- **Waveform Visualization** - Real-time audio visualization on timeline with caching
-- **Modern Dark UI** - Clean interface with orange accent theme
+### Currently Implemented (`v1.7.0` Feature Set)
+- **Hybrid Auto-Detect Waterfall (`Auto`)** - Prioritized pipeline (`MKV Chapters -> TrimDB -> AniSkip -> Subtitle -> Image Template -> Audio/Scene`) with per-episode source badges
+- **MKV Chapter Detection** - Instant (`<100 ms`) `ffprobe` chapter parsing for `OP`, `Opening`, `ED`, `Ending`, and `Preview` markers
+- **AniSkip API Bridge** - Resolve MAL IDs via AniList (`AnimeMetadataClient`) and fetch community OP/ED timestamps from AniSkip
+- **Audio Analysis (Silence & Anime Mode)** - Volume-based intro/outro detection using FFmpeg `astats` (`VolumeAnalyzer`, `AudioAnalyzer`)
+- **Scene Detection** - FFmpeg scene-change and blackframe intro/outro detection (`SceneDetector`)
+- **Subtitle Detection** - Parse `.srt` / `.ass` files and embedded subtitle streams for OP/ED cues (`SubtitleDetector`)
+- **Image Template Matching & Learning** - 64-bit dHash frame matching (`ImageHashMatcher`) and multi-episode clustering (`TemplateLearner`) wired into `Image Match` mode
+- **Multi-Segment Cutting** - Cut arbitrary internal skip segments (`OP`, `ED`, `RECAP`, `PREVIEW`) while preserving Cold Opens and Post-Credits via lossless FFmpeg `concat`
+- **Keyframe-Aware Smart Cut (Default ON)** - Re-encodes only the `~1–3s` boundary GOP around cut points while stream-copying the body for frame-accurate, near-lossless trims
+- **Non-Destructive Export** - Generate `.edl` (`mpv` / Kodi), Jellyfin Intro Skipper JSON, or MKV Chapter XML without duplicating video files
+- **Headless Automation CLI & Watch Folder** - `--headless`, `--input`, `--watch`, `--export`, `--smart-cut` integration for qBittorrent / Sonarr pipelines
+- **TrimDB Online Library & Community Hub** - Google OAuth2 loopback login, search/preview/apply recipes, upload/version/merge, 1–5★ ratings, reports, comments, contributor profiles, ranks, and leaderboards
+- **Offline Trim Recipes** - Export/import `.trimrecipe` JSON files with duration + regex episode auto-matching (`EpisodeMatcher`)
+- **Modern Desktop UX** - Resizable `SplitPane`, Timeline Zoom (`1.0x–10.0x`), async Thumbnail Strip, Waveform caching, Marker Undo/Redo (`Ctrl+Z`/`Ctrl+Y`), Output Preview, Status Filter, TR/EN i18n, System Tray notifications, and fast (`~1.1s`) MKV `-c:a copy` preview remuxing
 
-### In Development
-- **Scene Detection** - AI-based scene change detection
-- **Reference Image Matching** - Match intro/outro by image similarity
+- **One-Click Windows Packaging & Dual Launchers (`v1.7.0`)** - Self-contained `jpackage` `.msi` installer & portable `.zip` bundling a slimmed `jlink` Java 23 runtime + portable `ffmpeg`/`ffprobe`, shipping both `MassVideoCutter.exe` (GUI) and `mvc.exe` (console CLI) with `add-to-path.ps1` and automated GitHub Releases CI (`.github/workflows/release.yml`)
+
+### Upcoming Milestones
+> See [RoadtoRelease.md](docs/RoadtoRelease.md) ([Turkish](docs/Gereksiz/%5BTR%5DRoadtoRelease.md)) and [TRIMDB_ROADMAP.md](docs/TRIMDB_ROADMAP.md) ([Turkish](docs/Gereksiz/%5BTR%5DTRIMDB_ROADMAP.md)) for full details.
+- **`v2.0.0`** - Public `$0` free-tier Cloud Deployment (HTTPS + Google OAuth *Publish app*) & TrimDB Web Portal (GitHub Pages)
+- **`v3.0.0`** - Next-Gen Desktop Client & Native Playback Engine (**Tauri v2 + embedded `mpv`/`ffmpeg`**; fallback: `libmpv`/`vlcj` in JavaFX)
 
 ## 🖼️ UI Overview
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│  File  Edit  Help                                    [Progress] │
+│  File  Edit  TrimDB  Help                            [Progress] │
 ├────────┬─────────────────────────────────────────────┬──────────┤
 │        │                                             │          │
 │  FILE  │          VIDEO PLAYER                       │ ANALYSIS │
 │  LIST  │                                             │   LOG    │
 │        ├─────────────────────────────────────────────┤          │
 │ METHOD │  [S]▂▄█▃▅█▂▄██▃▅█▂▄█▃▅█▂▄██▃▅█▂▄█[E]      │ ✓ vid1   │
-│        │        START: 01:32     END: 24:00         │ ✓ vid2   │
-│ Manual │  [INTRO] [✂] [⏪▶⏩] [✂] [OUTRO]            │          │
-│ Audio  │                                             │ [TRIM]   │
+│ Auto   │        START: 01:32     END: 24:00         │ ✓ vid2   │
+│ Chapter│  [INTRO] [✂] [⏪▶⏩] [✂] [OUTRO]            │          │
+│ Audio  │  [✓ Smart Cut]  [Skip Segments]             │ [TRIM]   │
 │ Scene  │                                             │[TRIM ALL]│
 └────────┴─────────────────────────────────────────────┴──────────┘
 ```
@@ -43,67 +52,115 @@ A JavaFX-based desktop application for automatically detecting and removing intr
 | Component | Technology |
 |-----------|------------|
 | UI Framework | JavaFX 23 |
-| Video Processing | FFmpeg |
-| Backend Framework | Spring Boot 4 |
-| Database & Migration | PostgreSQL 15 + Flyway |
+| Video Processing | FFmpeg & FFprobe |
+| Backend Framework | Spring Boot 4 (`trimdb-server`) |
+| Database & Migration | PostgreSQL 15 + Flyway (`V1`–`V4`) |
 | Build Tool | Maven |
 | Language | Java 23 |
+| Testing & CI | JUnit 5 (Surefire) + GitHub Actions CI |
 
 ## 🚀 Getting Started
 
-### Prerequisites
+### Windows One-Click Install (Recommended for End Users)
+1. Download `MassVideoCutter-vX.Y.Z-windows-x64.msi` (or `MassVideoCutter-vX.Y.Z-windows-portable.zip`) from **GitHub Releases** — Java 23 and FFmpeg/FFprobe are bundled, so no extra setup is required.
+2. Launch **`MassVideoCutter.exe`** for the desktop GUI, or run `add-to-path.ps1` once inside the install folder to use **`mvc`** (`mvc.exe`) directly from any terminal.
+
+```powershell
+# Quick headless preview via mvc.exe
+mvc --headless -i "D:\Plex\Anime" --dry-run
+
+# Watch folder automation into Plex library
+mvc --watch "D:\Downloads\Anime" -o "D:\Plex\Anime" --smart-cut
+```
+
+### Build Package Locally (Windows)
+```powershell
+pwsh -File scripts/build-windows-package.ps1
+```
+
+### Prerequisites (Source / IDE Development)
 - Java 23+ with JavaFX
-- FFmpeg & FFprobe installed and accessible
+- FFmpeg & FFprobe installed and accessible on `PATH` (or configured in Settings)
 
-### Run from IDE
+### Run Desktop GUI from IDE
 1. Open project in IntelliJ IDEA
-2. Run `Main.java`
+2. Run `io.github.taylan1477.massvideocutter.Launcher` (or `Main.java`)
 
-### Run from Terminal
+### Run Desktop GUI from Terminal
 ```bash
 mvn javafx:run
 ```
 
+### Run Headless CLI / Watch Folder
+```bash
+# Show all CLI flags and examples (or run `mvc --help` when packaged)
+mvc --help
+
+# Process a directory with Hybrid Auto-Detect + Smart Cut
+mvc --headless -i "D:\Downloads\Anime" -o "D:\Plex\Anime" --recursive --smart-cut
+
+# Watch a folder continuously for completed downloads and export non-destructive Jellyfin JSON
+mvc --watch "D:\Downloads\Anime" --export jellyfin-json
+```
+
+Supported CLI flags (`CliOptions`): `-h`/`--help`, `-v`/`--version`, `--headless`, `-i`/`--input`, `-o`/`--output`, `-w`/`--watch`, `-s`/`--series`, `-r`/`--recursive`, `--smart-cut`, `--no-smart-cut`, `--non-destructive-edl`, `--export <mpv-edl|kodi-edl|jellyfin-json|mkv-chapters>`, `--delete-source`, `--dry-run`, `--process-existing`, `--settle-ms <ms>`.
+
 ## 📁 Project Structure
 
 ```
-src/main/java/com/example/massvideocutter/
-├── Main.java
+src/main/java/io/github/taylan1477/massvideocutter/
+├── Launcher.java                       # GUI / Headless CLI entrypoint router
+├── Main.java                           # JavaFX application bootstrap
+├── cli/
+│   ├── CliOptions.java                 # CLI flag parser & usage text
+│   ├── HeadlessCliRunner.java          # Batch headless runner
+│   └── WatchFolderService.java         # Continuous watch-folder daemon
 ├── core/
-│   ├── TrimFacade.java
-│   ├── TrimStrategy.java
-│   ├── ManualTrimStrategy.java
-│   ├── AudioAnalyzerStrategy.java  # Silence + Anime modes
-│   ├── VolumeAnalyzer.java         # NEW: Volume-based detection
-│   ├── AudioAnalyzer.java
-│   ├── BatchProcessFacade.java
-│   ├── TaskManager.java
-│   └── ffmpeg/
-│       ├── FFmpegWrapper.java
-│       └── FFmpegCommandFactory.java
-└── ui/
-    ├── MainController.java
-    └── TimelineControl.java        # Waveform + cache
+│   ├── HybridAutoDetector.java         # Waterfall auto-detection pipeline
+│   ├── ChapterDetector.java            # MKV chapter parser (ffprobe)
+│   ├── AudioAnalyzerStrategy.java      # Silence + Anime modes
+│   ├── VolumeAnalyzer.java             # Volume-based intro/outro detection
+│   ├── SceneDetector.java              # Scene change & blackframe detection
+│   ├── SubtitleDetector.java           # .srt / .ass / embedded OP-ED cues
+│   ├── ImageHashMatcher.java           # 64-bit dHash reference matcher
+│   ├── TemplateLearner.java            # Multi-episode template clustering
+│   ├── SegmentCalculator.java          # Multi-segment keep/skip ranges
+│   ├── TrimFacade.java / TrimStrategy.java / TrimMethod.java
+│   ├── BatchProcessFacade.java / TaskManager.java
+│   ├── export/NonDestructiveExporter.java  # .edl, Jellyfin JSON, MKV XML
+│   ├── ffmpeg/                         # FFmpegWrapper, SmartCutEngine, MultiSegmentCutter, KeyframeProber, VideoPreviewHelper
+│   ├── metadata/                       # AnimeMetadataClient (AniList/MAL), AniSkipClient, SeriesMetadata
+│   └── trimdb/                         # TrimDbApiClient, DesktopOAuthHelper, EpisodeMatcher, RecipeApplicationService, TrimStateStore, MarkerUndoManager
+├── model/                              # TrimRecipe, EpisodeTrim, SkipSegment, VideoItem, ProcessState
+├── ui/                                 # MainController, TimelineControl, PlaybackPreviewController, TrimDbBrowserController, ProfileHubController, EditProfileController, ...
+└── util/                               # AppSettings, I18n, TrayNotifier, FFmpegBinaryLoader, VideoFormats, DataSerializer
+
+trimdb-server/                          # Spring Boot 4 + PostgreSQL 15 + Flyway (V1–V4) REST API
+├── src/main/java/io/github/taylan1477/trimdb/
+│   ├── controller/                     # RecipeController, AuthController, CommentController, ProfileController, LeaderboardController, TelemetryController, HealthController
+│   ├── dto/ / entity/ / repository/ / security/ / service/ / exception/
+└── src/main/resources/db/migration/    # V1__init.sql .. V4__multi_segment_skip_ranges.sql
 ```
 
 ---
 
 # 🗺️ Roadmap (2026)
 
-## Group 1: Trimming Methods 🎬
+## Group 1: Trimming & Detection Methods 🎬
 
 ### Completed ✅
-- [x] Manual trim with timeline markers
-- [x] Silence-based detection
-- [x] Volume-based anime intro/outro detection (VolumeAnalyzer)
+- [x] Manual trim with draggable timeline markers
+- [x] Silence-based detection & volume-based anime intro/outro detection (`VolumeAnalyzer`)
 - [x] Batch analysis with result caching
+- [x] **Scene Detection** - FFmpeg scene change & blackframe detection (`SceneDetector`)
+- [x] **Subtitle Detection** - Detect "Opening" / "Ending" markers in `.srt`, `.ass`, and embedded streams (`SubtitleDetector`)
+- [x] **Image Matching & Template Learning** - 64-bit dHash reference matching (`ImageHashMatcher`) & multi-episode clustering (`TemplateLearner`)
+- [x] **MKV Chapter Detection** - Instant `ffprobe` chapter matching (`ChapterDetector`)
+- [x] **AniSkip & Hybrid Auto-Detect Waterfall** - `Chapter -> TrimDB -> AniSkip -> Subtitle -> Image -> Audio/Scene`
+- [x] **Multi-Segment Cut, Smart Cut & Non-Destructive Export** - Lossless `concat`, keyframe-aware boundary re-encoding, `.edl`/Jellyfin JSON/MKV XML
 
-### Planned 📋
-- [ ] **Scene Detection** - FFmpeg scene change filter + AI refinement
-- [ ] **Image Matching** - Compare frames with reference intro/outro images
-- [ ] **Template Learning** - Learn intro pattern from one episode, apply to all
-- [ ] **Audio Fingerprinting** - Match intro music across episodes
-- [ ] **Subtitle Detection** - Detect "Opening" / "Ending" subtitle markers
+### Intentionally Skipped / Future Notes
+- [ ] **Audio Fingerprinting** *(Intentionally skipped in favor of lightweight AniSkip + dHash + Audio/Subtitle pipeline)*
 
 ---
 
@@ -111,61 +168,58 @@ src/main/java/com/example/massvideocutter/
 
 ### Completed ✅
 - [x] Drag & drop file import
-- [x] Modern dark theme with orange accents
-- [x] Waveform caching (instant switch)
-- [x] Detection result caching
-- [x] Inspector log with analysis results
-- [x] **Settings Panel** - Custom output folder
-- [x] **Keyboard Shortcuts** - Space=play/pause, S=set start, E=set end, etc.
-- [x] **Advanced ListView** - State-aware list cells with multi-selection and filename tooltips
-- [x] **Context Menu Actions** - Batch reset markers, check/uncheck selected
+- [x] Modern dark theme with orange accents & resizable `SplitPane`
+- [x] Waveform caching & detection result caching
+- [x] Inspector log with analysis results & detection source badges
+- [x] **Settings Panel** - Custom output folder, FFmpeg path, MAL Client ID, Smart Cut defaults
+- [x] **Keyboard Shortcuts** - `Space`=play/pause, `S`=set start, `E`=set end, `Ctrl+Z`/`Ctrl+Y`, etc.
+- [x] **Advanced ListView & Context Menu Actions** - State-aware list cells, multi-selection, tooltips, batch reset/check
+- [x] **Progress Notifications** - System tray notifications for batch completion (`TrayNotifier`)
+- [x] **Output Preview** - Modal trimmed result preview (`PlaybackPreviewController`)
+- [x] **Undo/Redo** - Marker change history (`MarkerUndoManager`)
+- [x] **Timeline Zoom & Thumbnail Strip** - `1.0x–10.0x` zoom & async video frame strip (`ThumbnailGenerator`)
+- [x] **List Filtering** - Filter video list by status (Pending, Success, Error, Ignored)
+- [x] **Multi-Language (TR / EN)** - Turkish & English localization (`I18n`)
 
 ### Planned 📋
-- [ ] **Progress Notifications** - System tray notifications for batch completion
-- [ ] **Output Preview** - Preview trimmed result before saving
-- [ ] **Undo/Redo** - Undo last marker change
-- [ ] **Custom Themes** - Light mode, custom accent colors
-- [ ] **Multi-Language** - TR, EN, JP language packs
+- [ ] **JP Language Pack** - Japanese localization
+- [ ] **Custom Themes** - Light mode, custom accent colors / Dark Studio visual refresh
 - [ ] **Preset Library** - Save/load trim presets per series
-- [ ] **Timeline Zoom** - Zoom in/out on specific sections
-- [ ] **Thumbnail Strip** - Show video thumbnails on timeline
-- [ ] **List Filtering** - Filter video list by status (Pending, Success, Error)
+
+---
+
+## Group 3: Developer Experience (DX) 🛠️
+
+### Completed ✅
+- [x] Strategy Pattern for trim methods & Facade Pattern for FFmpeg operations
+- [x] Centralized exception handling & SLF4J / Logback logging
+- [x] **Unit & Integration Tests** - `108` desktop JUnit 5 tests (`25` test files) + `21` backend tests (`10` test files)
+- [x] **CI Workflow** - GitHub Actions Maven build & test pipeline (`.github/workflows/ci.yml`)
+- [x] **Changelog & Contributing Guide** - [CHANGELOG.md](docs/CHANGELOG.md) & [CONTRIBUTING.md](docs/CONTRIBUTING.md)
+
+### Planned 📋
+- [ ] **One-Click Installer & Release Workflow (`v1.7.0`)** - `jpackage` `.msi`/`.exe` + GitHub Releases automation
+- [ ] **API Documentation** - Complete JavaDoc generation for public APIs
+- [ ] **Code Style** - Checkstyle / EditorConfig enforcement
 
 ---
 
 ## Group 4: TrimDB (Community Trim Database) 🌐
 
 ### Completed ✅
-- [x] **Offline MVP** - Export/Import JSON .trimrecipe files
-- [x] **Episode Matching** - Duration & regex-based video matching
-- [x] **Backend Server** - Spring Boot 4 + PostgreSQL + Flyway migrations
+- [x] **Offline MVP** - Export/Import JSON `.trimrecipe` files (`skipSegments` `V4`-compatible)
+- [x] **Episode Matching** - Duration & regex-based video matching (`EpisodeMatcher`)
+- [x] **Backend Server** - Spring Boot 4 + PostgreSQL 15 + Flyway (`V1`–`V4`) + Docker Compose
 - [x] **TrimDB Browser UI** - Search, preview, and apply recipes directly inside the app
-- [x] **Community Curation** - 1-5 star ratings, download counters, and report system
-- [x] **Direct Cloud Upload** - Upload recipes to TrimDB server from Export Dialog
+- [x] **Community Curation** - 1–5 star ratings, download counters, report system, comments, recipe versioning & merge
+- [x] **Direct Cloud Upload** - Upload recipes to TrimDB server from Export Dialog & auto-submit prompts
+- [x] **User Accounts (Google OAuth2 + JWT)** - Loopback OAuth2 authentication and HS256 JWT tokens
+- [x] **Profiles, Ranks & Leaderboards** - `ProfileHubController`, `EditProfileController`, `RankCalculator` ranks, and creator/trimmer leaderboards
 
 ### Planned 📋
+- [ ] **Public Cloud Deployment (`v2.0.0`)** - `$0` free-tier hosting + HTTPS + Google OAuth *Publish app*
+- [ ] **TrimDB Web Portal (`v2.0.0`)** - Static GitHub Pages catalog, telemetry counter, and downloads
 - [ ] **Cloud Storage** - Cloudflare R2 / S3 integration for large-scale recipe archives
-- [ ] **Comments & Discussions** - Community discussions on recipe accuracy
-- [ ] **User Accounts (OAuth2)** - Google/GitHub authentication for contributors
-
-## Group 3: Developer Experience (DX) 🛠️
-
-### Completed ✅
-- [x] Strategy Pattern for trim methods
-- [x] Facade Pattern for FFmpeg operations
-- [x] Debug console logging
-- [x] **Error Handling** - Centralized exception handling
-- [x] **Logging Framework** - SLF4J / Logback integration
-
-### Planned 📋
-- [ ] **API Documentation** - JavaDoc for all public classes
-- [ ] **Unit Tests** - JUnit tests for core logic
-- [ ] **Integration Tests** - FFmpeg command verification
-- [ ] **Version Numbering** - SemVer (1.0.0, 1.1.0, etc.)
-- [ ] **Release Workflow** - GitHub Actions for builds
-- [ ] **Changelog** - CHANGELOG.md with version history
-- [ ] **Contributing Guide** - CONTRIBUTING.md
-- [ ] **Code Style** - Checkstyle / EditorConfig
 
 ---
 
@@ -220,15 +274,15 @@ User filenames may differ. TrimDB matches episodes by:
 
 ### Features
 
-- **Upload Recipe** - Share your detection work with the community
+- **Upload, Version & Merge Recipes** - Share your detection work and merge episode ranges
 - **Search & Apply** - Find recipes by series name
-- **Auto-Match** - Match your files to recipe episodes automatically  
-- **Rating System** - Upvote accurate recipes
+- **Auto-Match** - Match your files to recipe episodes automatically
+- **Rating & Comments** - Upvote accurate recipes (1–5★) and discuss timings
 - **Report Errors** - Flag incorrect timings
-- **User Profiles (WIP)** - Login via Google, set avatars and bios
-- **Gamification (WIP)** - Earn ranks like "Arşiv Ustası" and compete in leaderboards
+- **User Profiles & Hub** - Login via Google, set avatars and bios
+- **Gamification** - Earn ranks like "Arşiv Ustası" and compete in creator/trimmer leaderboards
 
-> 📋 **See [TrimDB Implementation Plan](docs/TRIMDB_ROADMAP.md) for technical details**
+> 📋 **See [TrimDB Implementation Plan](docs/TRIMDB_ROADMAP.md) and [Road to Release](docs/RoadtoRelease.md) for technical details**
 
 ---
 

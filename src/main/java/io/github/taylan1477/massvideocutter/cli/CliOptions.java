@@ -1,6 +1,7 @@
 package io.github.taylan1477.massvideocutter.cli;
 
 import io.github.taylan1477.massvideocutter.core.export.NonDestructiveExporter;
+import io.github.taylan1477.massvideocutter.util.AppVersion;
 
 import java.nio.file.Path;
 import java.util.Locale;
@@ -193,7 +194,7 @@ public record CliOptions(
 
     public static String usageText() {
         return """
-                MassVideoCutter Headless CLI (v1.6.0)
+                %s Headless CLI (v%s)
                 Run without arguments to launch the desktop GUI.
 
                 USAGE:
@@ -229,6 +230,6 @@ public record CliOptions(
 
                   # Non-destructive 4K remux sidecar export:
                   MassVideoCutter --headless -i "D:\\Plex\\Anime" --recursive --export jellyfin-json
-                """;
+                """.formatted(AppVersion.APP_NAME, AppVersion.CURRENT);
     }
 }

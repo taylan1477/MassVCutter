@@ -147,7 +147,7 @@ public class EpisodeMatcher {
 **Goal:** Central database where users can share, rate, and reuse trim data online, creating an open-source community library of video trimming data. This allows users to simply download a recipe and trim instantly without analyzing.
 
 - [x] Spring Boot 4 Backend REST API (`RecipeController`, `AuthController`, `TelemetryController`, `CommentController`, `ProfileController`, `LeaderboardController`)
-- [x] Flyway Database Migrations (`V1__init.sql`, `V2__users_auth_and_telemetry.sql`, `V3__community_and_gamification.sql`)
+- [x] Flyway Database Migrations (`V1__init.sql`, `V2__users_auth_and_telemetry.sql`, `V3__community_and_gamification.sql`, `V4__multi_segment_skip_ranges.sql`)
 - [x] PostgreSQL + API Docker Compose full stack (`trimdb-postgres` + `trimdb-api`, multi-stage `Dockerfile`)
 - [x] Security hardening (Rate limiting, Bean Validation, JWT HS256 enforcement, loopback OAuth2 validation)
 - [x] Java client integration (`TrimDbApiClient`)
@@ -174,7 +174,7 @@ public class EpisodeMatcher {
 | Component | Technology | Rationale |
 | ----------- | ------------ | ----------- |
 | JSON Format | **Jackson** | Enterprise standard for open-source Java projects, integrates natively with Spring Boot |
-| Backend | Spring Boot 3 | Java ecosystem, easy integration, robust |
+| Backend | Spring Boot 4 | Java ecosystem, easy integration, robust |
 | Database | PostgreSQL | Reliable, JSON support for fast queries |
 | Auth | OAuth2 (GitHub/Google) | No password management, secure |
 | Storage | PostgreSQL JSONB (Initial) -> Cloudflare R2 / S3 (Scaled) | Fast and free scaling |
@@ -215,7 +215,7 @@ public class EpisodeMatcher {
 | Feature | Description | Priority | Status |
 |---------|-------------|----------|--------|
 | **Part 1: Auth & Telemetry MVP** | Google OAuth2 + RFC 8252 loopback login, HS256 JWT, `dev-login` gated to `dev` profile, telemetry endpoints & Desktop Login UI | P0 | ✅ Done |
-| **Part 2: Rich Profiles & Leaderboards** | `RankCalculator` ranks, `ProfileController`, `LeaderboardController` (creators & trimmers) | P1 | ✅ Done (Backend) / ⏳ Desktop Leaderboard UI |
+| **Part 2: Rich Profiles & Leaderboards** | `RankCalculator` ranks, `ProfileController`, `LeaderboardController` (creators & trimmers) + Desktop Hub (`ProfileHubController`, `EditProfileController`) | P1 | ✅ Done |
 
 #### Phase 5 Strategy
 
@@ -230,10 +230,12 @@ public class EpisodeMatcher {
 | --------- | ------------- | -------- |
 | **Scene Detection** | FFmpeg scene-change / blackframe intro & outro detection (`SceneDetector`, `SceneDetectStrategy`) | ✅ Done |
 | **Subtitle Detection** | Parse `.srt` / `.ass` & embedded subtitle streams for OP/ED markers (`SubtitleDetector`) | ✅ Done |
-| **Video Hash / Template Learning** | 64-bit dHash frame matcher (`ImageHashMatcher`) + multi-episode clustering (`TemplateLearner`) | ✅ Done (Core) / ⏳ UI Wiring |
+| **Video Hash / Template Learning** | 64-bit dHash frame matcher (`ImageHashMatcher`, `ImageMatchStrategy`) + multi-episode clustering (`TemplateLearner`) | ✅ Done |
 | **MAL / AniList Integration** | `AnimeMetadataClient` (AniList GraphQL + optional `MAL Client ID` in Settings) + Export Auto-Fill | ✅ Done |
-| **Desktop UX & Performance** | Undo/Redo, Timeline Zoom, Thumbnail Strip, Output Preview, Status Filter, TR/EN i18n, System Tray, fast MKV `-c:a copy` preview (~1.1s) | ✅ Done |
-| **DX & Quality** | `MainController` modularized, JUnit 5 Surefire (`66` desktop + `19` backend tests), GitHub Actions CI, Post-Wave-2 Security Audit | ✅ Done |
+| **Desktop UX & Performance** | Resizable `SplitPane`, Undo/Redo, Timeline Zoom, Thumbnail Strip, Output Preview, Status Filter, TR/EN i18n, System Tray, fast MKV `-c:a copy` preview (~1.1s) | ✅ Done |
+| **DX & Quality** | `MainController` modularized, JUnit 5 Surefire (`108` desktop + `21` backend tests), GitHub Actions CI, Post-Wave-2 Security Audit | ✅ Done |
+
+> **Post-Baseline (`v1.1.0`–`v1.6.0`) Extensions Implemented:** MKV Chapter Detection (`ChapterDetector`), AniSkip API Bridge (`AniSkipClient`), Hybrid Auto-Detect Waterfall (`HybridAutoDetector`), Multi-Segment Cutting + Flyway `V4` (`MultiSegmentCutter`, `SkipSegment`), Keyframe-Aware Smart Cut (`SmartCutEngine`), Non-Destructive Export (`NonDestructiveExporter`), and Headless Automation CLI & Watch Folder (`CliOptions`, `HeadlessCliRunner`, `WatchFolderService`). See [RoadtoRelease.md](RoadtoRelease.md) for details.
 
 ---
 
@@ -304,7 +306,7 @@ JavaFX `MediaPlayer` lacks native support for MKV, HEVC/H.265 (10-bit), AV1, Opu
 | Phase 2: Episode Matching | ✅ Completed | v1.2.0 |
 | Phase 3: Cloud Backend & Docker Stack | ✅ Completed (Cloud Deploy pending) | v2.0.0 |
 | Phase 4: Community Features | ✅ Completed | v2.1.0 |
-| Phase 5: Auth & Gamification | ✅ Completed (Desktop Leaderboard UI pending) | v2.2.0 |
+| Phase 5: Auth & Gamification | ✅ Completed | v2.2.0 |
 | Phase 6: Advanced Matching & Desktop UX Polish | ✅ Completed | v2.3.0 |
 | Phase 7: Next-Gen Playback / Desktop Architecture (Option A: `libmpv`/`vlcj` or Option B: Tauri v2 + `mpv`) | 🚧 Planned | v3.0 |
 

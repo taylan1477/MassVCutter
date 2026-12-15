@@ -52,14 +52,7 @@ public final class VideoPreviewHelper {
     }
 
     private static String getFfprobePath() {
-        String ffmpeg = getFfmpegPath();
-        if (ffmpeg.endsWith("ffmpeg.exe")) {
-            return ffmpeg.substring(0, ffmpeg.length() - "ffmpeg.exe".length()) + "ffprobe.exe";
-        }
-        if (ffmpeg.endsWith("ffmpeg")) {
-            return ffmpeg.substring(0, ffmpeg.length() - "ffmpeg".length()) + "ffprobe";
-        }
-        return "ffprobe";
+        return FFmpegWrapper.getFfprobePath();
     }
 
     /**

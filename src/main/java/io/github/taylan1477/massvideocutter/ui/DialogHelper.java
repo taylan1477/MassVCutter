@@ -1,5 +1,6 @@
 package io.github.taylan1477.massvideocutter.ui;
 
+import io.github.taylan1477.massvideocutter.util.AppVersion;
 import javafx.fxml.FXMLLoader;
 import javafx.geometry.Insets;
 import javafx.scene.Parent;
@@ -74,16 +75,16 @@ public class DialogHelper {
 
     public void showAboutDialog() {
         Alert about = new Alert(Alert.AlertType.NONE);
-        about.setTitle("About MassVCutter");
-        about.setHeaderText("MassVCutter v1.0.0");
+        about.setTitle("About " + AppVersion.APP_NAME);
+        about.setHeaderText(AppVersion.DISPLAY_TITLE);
 
         VBox content = new VBox(8);
         content.setPadding(new Insets(10));
 
-        Label titleLabel = new Label("MassVCutter");
+        Label titleLabel = new Label(AppVersion.APP_NAME);
         titleLabel.setStyle("-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #FFA500;");
 
-        Label versionLabel = new Label("Version 1.0.0");
+        Label versionLabel = new Label("Version " + AppVersion.CURRENT);
         versionLabel.setStyle("-fx-font-size: 13px; -fx-text-fill: #cccccc;");
 
         Label descLabel = new Label("Mass Video Cutter \u2014 Batch trim tool with\naudio-based intro/outro detection for anime.");

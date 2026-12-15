@@ -23,14 +23,18 @@ public class MultiSegmentCutter {
     private static final Logger logger = LoggerFactory.getLogger(MultiSegmentCutter.class);
     private static final long FFMPEG_TIMEOUT_MINUTES = 10;
 
-    private final String ffmpegPath;
+    private final String explicitFfmpegPath;
 
     public MultiSegmentCutter() {
-        this(FFmpegWrapper.getExecutablePath());
+        this(null);
     }
 
     public MultiSegmentCutter(String ffmpegPath) {
-        this.ffmpegPath = (ffmpegPath != null && !ffmpegPath.isBlank()) ? ffmpegPath : FFmpegWrapper.getExecutablePath();
+        this.explicitFfmpegPath = (ffmpegPath != null && !ffmpegPath.isBlank()) ? ffmpegPath.trim() : null;
+    }
+
+    private String resolveFfmpegPath() {
+        return explicitFfmpegPath != null ? explicitFfmpegPath : FFmpegWrapper.getExecutablePath();
     }
 
     public static List<String> buildSliceCommand(
@@ -93,9 +97,10 @@ public class MultiSegmentCutter {
             return false;
         }
 
+        String ffmpeg = resolveFfmpegPath();
         if (keptRanges.size() == 1) {
             SegmentCalculator.TimeRange single = keptRanges.get(0);
-            return runCommand(buildSliceCommand(ffmpegPath, inputPath, outputPath, single.start(), single.end()));
+            return runCommand(buildSliceCommand(ffmpeg, inputPath, outputPath, single.start(), single.end()));
         }
 
         String ext = VideoFormats.getExtension(inputPath);
@@ -111,7 +116,7 @@ public class MultiSegmentCutter {
                 partPaths.add(partPath);
 
                 boolean sliced = runCommand(
-                        buildSliceCommand(ffmpegPath, inputPath, partPath.toAbsolutePath().toString(), range.start(), range.end()));
+                        buildSliceCommand(ffmpeg, inputPath, partPath.toAbsolutePath().toString(), range.start(), range.end()));
                 if (!sliced || !Files.exists(partPath) || Files.size(partPath) == 0) {
                     logger.error("Failed slicing kept range {} [{} - {}] for {}", i, range.start(), range.end(), inputPath);
                     return false;
@@ -122,7 +127,7 @@ public class MultiSegmentCutter {
             Files.writeString(listFile, formatConcatListFile(partPaths), StandardCharsets.UTF_8);
 
             boolean merged = runCommand(
-                    buildConcatCommand(ffmpegPath, listFile.toAbsolutePath().toString(), outputPath));
+                    buildConcatCommand(ffmpeg, listFile.toAbsolutePath().toString(), outputPath));
             if (!merged) {
                 logger.error("FFmpeg concat failed for {}", outputPath);
                 return false;

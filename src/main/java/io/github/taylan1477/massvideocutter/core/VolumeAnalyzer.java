@@ -1,5 +1,6 @@
 package io.github.taylan1477.massvideocutter.core;
 
+import io.github.taylan1477.massvideocutter.core.ffmpeg.FFmpegWrapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -16,9 +17,6 @@ public class VolumeAnalyzer {
 
     private static final Logger logger = LoggerFactory.getLogger(VolumeAnalyzer.class);
 
-    private static final String FFMPEG_PATH = "C:/Projeler/HelperTools/ffmpeg-7.1.1/bin/ffmpeg.exe";
-    private static final String FFPROBE_PATH = "C:/Projeler/HelperTools/ffmpeg-7.1.1/bin/ffprobe.exe";
-
     // Configuration
     private static final int MIN_SEGMENT_DURATION = 50;            // Minimum intro/outro duration
     private static final int INTRO_SEARCH_LIMIT = 180;             // Search in first 3 min
@@ -31,7 +29,7 @@ public class VolumeAnalyzer {
      */
     public static double getVideoDuration(String videoPath) throws Exception {
         List<String> cmd = List.of(
-                FFPROBE_PATH,
+                FFmpegWrapper.getFfprobePath(),
                 "-v", "error",
                 "-show_entries", "format=duration",
                 "-of", "default=noprint_wrappers=1:nokey=1",
@@ -60,7 +58,7 @@ public class VolumeAnalyzer {
 
         // Optimized FFmpeg command with multi-threading
         List<String> cmd = List.of(
-                FFMPEG_PATH,
+                FFmpegWrapper.getExecutablePath(),
                 "-threads", "0",              // Use all CPU threads
                 "-i", videoPath,
                 "-vn",                        // Skip video processing (faster)

@@ -11,39 +11,41 @@
 
 | Major Milestone | Qualification Rule |
 |-----------------|--------------------|
-| **`v1.0.0` (Current Baseline)** | Phases 1–6 completed, manual setup verified, desktop smoke-tested (`~1.1s` fast MKV preview), `66` desktop + `19` backend tests passing. |
-| **`v1.1.0` – `v1.7.0`** | Sequential minor releases delivering each engine, TrimDB UI, automation CLI, and installer feature in dependency order. |
+| **`v1.0.0` (Completed Baseline)** | Phases 1–6 completed, manual setup verified, desktop smoke-tested (`~1.1s` fast MKV preview), `66` desktop + `19` backend tests passing at baseline. |
+| **`v1.1.0` – `v1.6.0` (Implemented in Codebase)** | Steps 1–9 completed in codebase (MKV Chapters, Image Template UI, AniSkip, Hybrid Waterfall, Multi-Segment + Flyway `V4`, Smart Cut, Non-Destructive Export, Profile & Leaderboard Hub UI, Headless CLI & Watch Folder); `108` desktop + `21` backend tests. *(Note: `pom.xml` & `trimdb-server/pom.xml` remain at `1.0.0` until release packaging.)* |
+| **`v1.7.0` (Next Milestone)** | One-click `jpackage` `.msi`/`.exe` installer (bundled `jlink` JRE + FFmpeg) and automated GitHub Releases pipeline. |
 | **`v2.0.0` (Public Launch Release)** | **Every feature in this roadmap EXCEPT the Next-Gen Desktop / Playback Engine** is implemented, deployed to public cloud (`$0` tier + HTTPS), and launched with the TrimDB Web Portal. |
 | **`v3.0.0` (Next-Gen Desktop Release)** | Completed **Next-Gen Desktop Client & Native Playback Engine** (**Option B: Tauri v2 + `mpv`/`ffmpeg`** primary target; Option A documented as fallback). |
 
 ---
 
-## Current Baseline Inventory (`v1.0.0`)
+## Current Implementation Status (`v1.6.0` Feature-Complete / `pom.xml` `1.0.0`)
 
-- **Core Engine & Matching:** Lossless FFmpeg stream-copy cutting (`MKV`, `MP4`, `TS`), Audio Silence Analyzer, Scene Detection (`SceneDetector`), Subtitle Detection (`SubtitleDetector` `.srt`/`.ass`/embedded), Image Hash & Template Learning core (`ImageHashMatcher`, `TemplateLearner`), AniList/MAL metadata auto-fill (`AnimeMetadataClient` + optional `MAL Client ID` in Settings), and `EpisodeMatcher`.
-- **Desktop UX (`JavaFX 23`):** Modularized `MainController`, Timeline Zoom (`1.0x–10.0x`), async Thumbnail Strip, Marker Undo/Redo (`Ctrl+Z`/`Ctrl+Y`), modal Output Preview, Status Filter, TR/EN i18n, System Tray notifications, and `~1.1s` fast MKV `-c:a copy` preview remuxing.
-- **TrimDB Server (`Spring Boot 4` + `PostgreSQL 15`):** Flyway migrations (`V1`–`V3`), Google OAuth2 + RFC 8252 loopback login, HS256 JWT auth, rate limiting, Bean Validation, comments, recipe versioning & merge, profiles/ranks/leaderboards, anonymous telemetry, and Docker Compose stack.
-- **Quality & Security:** Post-Wave-2 Security Audit ([SECURITY_AUDIT_REPORT.md](../SECURITY_AUDIT_REPORT.md)), GitHub Actions CI ([.github/workflows/ci.yml](../.github/workflows/ci.yml)), `66` desktop unit tests + `19` backend integration/security tests.
+- **Core Engine & Matching:** Lossless FFmpeg stream-copy cutting (`MKV`, `MP4`, `TS`), Multi-Segment cutting (`Cold Open + OP + ED + Post-Credits` via `concat` demuxer), Keyframe-Aware Smart Cut (`SmartCutEngine`, `KeyframeProber`, default ON), Non-Destructive Export (`NonDestructiveExporter`: `.edl`, Jellyfin Intro Skipper JSON, MKV Chapter XML), Hybrid Auto-Detect Waterfall (`HybridAutoDetector`: `Chapter -> TrimDB -> AniSkip -> Subtitle -> Image -> Audio/Scene`), MKV Chapter Detection (`ChapterDetector`), AniSkip API bridge (`AniSkipClient`), Audio Silence/Volume Analyzer, Scene Detection (`SceneDetector`), Subtitle Detection (`SubtitleDetector` `.srt`/`.ass`/embedded), Image Hash & Template Learning (`ImageHashMatcher`, `TemplateLearner`, `ImageMatchStrategy`), AniList/MAL metadata auto-fill (`AnimeMetadataClient` + optional `MAL Client ID` in Settings), and `EpisodeMatcher`.
+- **Headless Automation CLI & Watch Folder (`v1.6.0`):** `Launcher` CLI routing (`CliOptions`, `HeadlessCliRunner`, `WatchFolderService`) supporting `--headless`, `--input`, `--watch`, `--series`, `--recursive`, `--smart-cut`/`--no-smart-cut`, `--non-destructive-edl`, `--export`, `--delete-source`, `--dry-run`, `--process-existing`, and `--settle-ms`.
+- **Desktop UX (`JavaFX 23`):** Modularized `MainController`, resizable `SplitPane`, Timeline Zoom (`1.0x–10.0x`), async Thumbnail Strip, Marker Undo/Redo (`Ctrl+Z`/`Ctrl+Y`), modal Output Preview, Status Filter, TR/EN i18n, System Tray notifications, `~1.1s` fast MKV `-c:a copy` preview remuxing, and TrimDB Community Hub (`ProfileHubController`, `EditProfileController`, `RankProgressHelper`).
+- **TrimDB Server (`Spring Boot 4` + `PostgreSQL 15`):** Flyway migrations (`V1`–`V4` including `skip_segments`), Google OAuth2 + RFC 8252 loopback login, HS256 JWT auth, rate limiting, Bean Validation, comments, recipe versioning & merge (`RecipeEpisodeMerger`), profiles/ranks/leaderboards, anonymous telemetry, and Docker Compose stack.
+- **Quality & Security:** Post-Wave-2 Security Audit ([SECURITY_AUDIT_REPORT.md](../SECURITY_AUDIT_REPORT.md)), GitHub Actions CI ([.github/workflows/ci.yml](../.github/workflows/ci.yml)), `108` desktop unit tests (`25` test files) + `21` backend integration/security tests (`10` test files).
 
 ---
 
 ## Master Feature Priority & Difficulty Matrix
 
-| # | Feature | Category | Priority | Integration Difficulty | Prerequisites | Target Version |
-|---|---------|----------|----------|------------------------|---------------|----------------|
-| 1 | **MKV Chapter Detection** (`ffprobe -show_chapters`) | Core Engine | P0 | Low (1/5) | None (`FFmpegWrapper` / `VideoPreviewHelper` path) | `v1.1.0` |
-| 2 | **Image Template Matching UI Wiring** (`ImageHashMatcher` + `TemplateLearner`) | Core Engine / UI | P1 | Low-Medium (2/5) | Core classes exist (`introImage` / `outroImage` panels) | `v1.1.0` |
-| 3 | **AniSkip API Bridge** (MAL ID -> community OP/ED timestamps) | TrimDB Ecosystem | P0 | Low-Medium (2/5) | `AnimeMetadataClient` + `EpisodeMatcher` | `v1.2.0` |
-| 4 | **Smart Hybrid Auto-Detect Waterfall** (`Chapter -> TrimDB -> AniSkip -> Subtitle -> Image -> Audio/Scene`) | Core Engine | P0 | Medium (3/5) | `v1.1.0` + AniSkip Bridge | `v1.2.0` |
-| 5 | **Multi-Segment Cut** (Cold Open + OP + ED + Post-Credits via lossless `concat` demuxer) | Core Engine | P0 | High (4/5) | Waterfall + Timeline/Recipe model extension | `v1.3.0` |
-| 6 | **Smart Cut** (Keyframe-aware local GOP boundary re-encode + stream-copy body) | Core Engine | P1 | High (4/5) | Multi-segment pipeline (`v1.3.0`) | `v1.4.0` |
-| 7 | **Non-Destructive Export** (`.edl` for `mpv`/Kodi, Jellyfin Intro Skipper JSON, MKV Chapter XML) | Core Engine | P1 | Medium (3/5) | Segment intervals (`v1.3.0`) | `v1.4.0` |
-| 8 | **Desktop Profile, Rank & Leaderboard UI** | TrimDB Ecosystem | P1 | Low (1/5) | Backend `/api/users/*` & `/api/leaderboard/*` ready | `v1.5.0` |
-| 9 | **Headless Automation CLI & Watch Folder** (`--watch`, Sonarr / qBittorrent hook) | Automation | P1 | Medium (3/5) | Final core detection + multi-segment + export (`v1.4.0`) | `v1.6.0` |
-| 10 | **One-Click Installer** (`jpackage` `.msi`/`.exe` + bundled JRE/FFmpeg + CI Releases) | Distribution | P0 | Medium (3/5) | Desktop features & CLI finalized (`v1.5.0`, `v1.6.0`) | `v1.7.0` |
-| 11 | **Public Cloud Deployment** (`$0` Free Tier + HTTPS + Google OAuth *Publish app*) | Infrastructure | P0 | Medium (3/5) | Hardened Docker build & production env config | `v2.0.0` |
-| 12 | **TrimDB Web Portal & Landing Page** (GitHub Pages: recipe browser, hours-saved counter, download) | TrimDB Ecosystem | P1 | Medium (3/5) | Live Public Cloud API (`v2.0.0`) | `v2.0.0` |
-| 13 | **Next-Gen Desktop Client & Native Playback Engine** (**Option B: Tauri v2 + `mpv`/`ffmpeg`**) | Architecture | P0 (`v3`) | Very High (5/5) *(Fallback Opt. A: 4/5)* | Stable `v2.0.0` API & recipe schema | `v3.0.0` |
+| # | Feature | Category | Priority | Integration Difficulty | Prerequisites | Target Version | Status |
+|---|---------|----------|----------|------------------------|---------------|----------------|--------|
+| 1 | **MKV Chapter Detection** (`ffprobe -show_chapters`) | Core Engine | P0 | Low (1/5) | None (`FFmpegWrapper` / `VideoPreviewHelper` path) | `v1.1.0` | ✅ Done |
+| 2 | **Image Template Matching UI Wiring** (`ImageHashMatcher` + `TemplateLearner`) | Core Engine / UI | P1 | Low-Medium (2/5) | Core classes exist (`introImage` / `outroImage` panels) | `v1.1.0` | ✅ Done |
+| 3 | **AniSkip API Bridge** (MAL ID -> community OP/ED timestamps) | TrimDB Ecosystem | P0 | Low-Medium (2/5) | `AnimeMetadataClient` + `EpisodeMatcher` | `v1.2.0` | ✅ Done |
+| 4 | **Smart Hybrid Auto-Detect Waterfall** (`Chapter -> TrimDB -> AniSkip -> Subtitle -> Image -> Audio/Scene`) | Core Engine | P0 | Medium (3/5) | `v1.1.0` + AniSkip Bridge | `v1.2.0` | ✅ Done |
+| 5 | **Multi-Segment Cut** (Cold Open + OP + ED + Post-Credits via lossless `concat` demuxer) | Core Engine | P0 | High (4/5) | Waterfall + Timeline/Recipe model extension | `v1.3.0` | ✅ Done |
+| 6 | **Smart Cut** (Keyframe-aware local GOP boundary re-encode + stream-copy body) | Core Engine | P1 | High (4/5) | Multi-segment pipeline (`v1.3.0`) | `v1.4.0` | ✅ Done |
+| 7 | **Non-Destructive Export** (`.edl` for `mpv`/Kodi, Jellyfin Intro Skipper JSON, MKV Chapter XML) | Core Engine | P1 | Medium (3/5) | Segment intervals (`v1.3.0`) | `v1.4.0` | ✅ Done |
+| 8 | **Desktop Profile, Rank & Leaderboard UI** | TrimDB Ecosystem | P1 | Low (1/5) | Backend `/api/users/*` & `/api/leaderboard/*` ready | `v1.5.0` | ✅ Done |
+| 9 | **Headless Automation CLI & Watch Folder** (`--watch`, Sonarr / qBittorrent hook) | Automation | P1 | Medium (3/5) | Final core detection + multi-segment + export (`v1.4.0`) | `v1.6.0` | ✅ Done |
+| 10 | **One-Click Installer** (`jpackage` `.msi`/`.exe` + bundled JRE/FFmpeg + CI Releases) | Distribution | P0 | Medium (3/5) | Desktop features & CLI finalized (`v1.5.0`, `v1.6.0`) | `v1.7.0` | ⏳ Next |
+| 11 | **Public Cloud Deployment** (`$0` Free Tier + HTTPS + Google OAuth *Publish app*) | Infrastructure | P0 | Medium (3/5) | Hardened Docker build & production env config | `v2.0.0` | 📋 Planned |
+| 12 | **TrimDB Web Portal & Landing Page** (GitHub Pages: recipe browser, hours-saved counter, download) | TrimDB Ecosystem | P1 | Medium (3/5) | Live Public Cloud API (`v2.0.0`) | `v2.0.0` | 📋 Planned |
+| 13 | **Next-Gen Desktop Client & Native Playback Engine** (**Option B: Tauri v2 + `mpv`/`ffmpeg`**) | Architecture | P0 (`v3`) | Very High (5/5) *(Fallback Opt. A: 4/5)* | Stable `v2.0.0` API & recipe schema | `v3.0.0` | 🚧 Planned |
 
 ---
 
@@ -51,23 +53,23 @@
 
 ```mermaid
 flowchart TD
-    V10["v1.0.0 Baseline (Current)"] --> V11["v1.1.0: MKV Chapters + Image Template UI"]
-    V11 --> V12["v1.2.0: AniSkip Bridge + Hybrid Waterfall"]
-    V12 --> V13["v1.3.0: Multi-Segment Cut (Cold Open/OP/ED)"]
-    V13 --> V14["v1.4.0: Smart Cut + Non-Destructive Export"]
-    V10 --> V15["v1.5.0: Desktop Profile & Leaderboard UI"]
-    V14 --> V16["v1.6.0: Headless CLI & Watch Folder"]
-    V15 --> V17["v1.7.0: jpackage Installer & GitHub Releases"]
+    V10["✅ v1.0.0 Baseline"] --> V11["✅ v1.1.0: MKV Chapters + Image Template UI"]
+    V11 --> V12["✅ v1.2.0: AniSkip Bridge + Hybrid Waterfall"]
+    V12 --> V13["✅ v1.3.0: Multi-Segment Cut (Cold Open/OP/ED)"]
+    V13 --> V14["✅ v1.4.0: Smart Cut + Non-Destructive Export"]
+    V10 --> V15["✅ v1.5.0: Desktop Profile & Leaderboard UI"]
+    V14 --> V16["✅ v1.6.0: Headless CLI & Watch Folder"]
+    V15 --> V17["⏳ Next — v1.7.0: jpackage Installer & GitHub Releases"]
     V16 --> V17
-    V17 --> V20["v2.0.0: Cloud Deploy ($0 Tier) + TrimDB Web Portal"]
-    V20 --> V30["v3.0.0: Next-Gen Desktop (Tauri v2 + mpv)"]
+    V17 --> V20["📋 v2.0.0: Cloud Deploy ($0 Tier) + TrimDB Web Portal"]
+    V20 --> V30["🚧 v3.0.0: Next-Gen Desktop (Tauri v2 + mpv)"]
 ```
 
 ---
 
 ## Sequential Execution Plan (`v1.0.0` -> `v3.0.0`)
 
-### `v1.1.0` — Instant Chapter Detection & Image Template UI
+### `v1.1.0` — Instant Chapter Detection & Image Template UI ✅ Completed
 - **Goal:** Deliver zero-analysis detection when MKV chapters exist and unlock the already-built `ImageHashMatcher` / `TemplateLearner` in the desktop UI.
 - **Technical Scope:**
   - Add `ChapterDetector` + `ChapterDetectStrategy` using `ffprobe -show_chapters -of json` to match `OP`, `Opening`, `ED`, `Ending`, `Preview` titles in `<100 ms`.
@@ -76,7 +78,7 @@ flowchart TD
   - MKV files with OP/ED chapters populate timeline markers in `<200 ms` with unit tests covering chapter JSON parsing.
   - Selecting two reference frames or batch-learning across episodes applies `ImageHashMatcher` end-to-end without blocking the JavaFX UI thread.
 
-### `v1.2.0` — AniSkip Bridge & Smart Hybrid Auto-Detect Waterfall
+### `v1.2.0` — AniSkip Bridge & Smart Hybrid Auto-Detect Waterfall ✅ Completed
 - **Goal:** Give users a single **"Auto Detect"** pipeline that automatically falls back from fastest/exact sources to heuristic signal detection.
 - **Technical Scope:**
   - Add `AniSkipClient` (`https://api.aniskip.com/v2/skip-times/{malId}/{episode}?types=op&types=ed`), resolving MAL ID via `AnimeMetadataClient`.
@@ -86,7 +88,7 @@ flowchart TD
   - Waterfall short-circuits as soon as a high-confidence match is found and degrades cleanly when offline.
   - Mocked HTTP tests verify AniSkip response parsing and fallback ordering.
 
-### `v1.3.0` — Multi-Segment Cutting (Cold Open + OP + ED + Post-Credits)
+### `v1.3.0` — Multi-Segment Cutting (Cold Open + OP + ED + Post-Credits) ✅ Completed
 - **Goal:** Upgrade from single `[start, end]` retention to cutting arbitrary internal segments (such as a `01:30–03:00` OP after a `00:00–01:30` Cold Open) while keeping lossless speed.
 - **Technical Scope:**
   - Introduce `SkipSegment(start, end, SegmentType)` (`OP`, `ED`, `RECAP`, `PREVIEW`) alongside kept ranges in `TrimStateStore`.
@@ -96,7 +98,7 @@ flowchart TD
   - Episodes with Cold Open + OP + Main + ED + Post-Credits trim cleanly with no A/V desync and no orphan temporary part files.
   - Both desktop JSON tests and `trimdb-server` Flyway `V4` + DTO validation tests pass.
 
-### `v1.4.0` — Frame-Accurate Smart Cut & Non-Destructive Export
+### `v1.4.0` — Frame-Accurate Smart Cut & Non-Destructive Export ✅ Completed
 - **Goal:** Fix keyframe boundary drift (`1–3s` offset in pure `-c copy`) and allow zero-disk-space playback integration for Plex/Jellyfin/mpv power users.
 - **Technical Scope:**
   - **Smart Cut:** Probe nearest keyframe around cut points; re-encode only the `~1–3s` boundary GOP matching source video/audio codec parameters (`H.264`/`HEVC`, `AAC`), and `-c copy` the rest before concatenating.
@@ -105,24 +107,24 @@ flowchart TD
   - Smart Cut toggle in UI produces frame-accurate cuts in `<5s` per episode while keeping quality intact.
   - Exported `.edl` and XML/JSON outputs validate against `mpv` EDL specification in unit tests.
 
-### `v1.5.0` — Desktop Profile, Rank & Leaderboard UI
+### `v1.5.0` — Desktop Profile, Rank & Leaderboard UI ✅ Completed
 - **Goal:** Surface existing backend gamification (`/api/users/{id}`, `/api/users/me`, `/api/leaderboard/creators`, `/api/leaderboard/trimmers`) inside the desktop application.
 - **Technical Scope:**
-  - Add `ProfileController` / `profile_dialog.fxml` (avatar URL preview, bio editor, rank badge from `RankCalculator`, personal uploaded recipes & saved hours).
-  - Add `LeaderboardController` / `leaderboard_dialog.fxml` accessible from the `TrimDB` menu showing Top Recipe Creators and Top Trimmers.
+  - Add `ProfileHubController` / `profile_hub_dialog.fxml` (avatar URL preview, `RankProgressHelper` rank progress badge, personal uploaded recipes & saved hours, and Top Recipe Creators / Top Trimmers leaderboards accessible from the `TrimDB` menu).
+  - Add `EditProfileController` / `edit_profile_dialog.fxml` for updating display name, avatar URL, and bio.
 - **Definition of Done:**
   - Signed-in users can edit bio/avatar from desktop and view live ranks/leaderboards without freezing the UI thread.
-  - `FxmlBindingVerificationTest` verifies all new FXML bindings.
+  - `FxmlBindingVerificationTest` and `ProfileAndLeaderboardTest` verify all new FXML bindings and helpers.
 
-### `v1.6.0` — Headless Automation CLI & Watch Folder (`Sonarr` / `qBittorrent`)
+### `v1.6.0` — Headless Automation CLI & Watch Folder (`Sonarr` / `qBittorrent`) ✅ Completed
 - **Goal:** Let media server owners (`r/DataHoarder`, `r/PleX`, `r/jellyfin`) run MassVideoCutter automatically after downloads finish without opening the GUI.
 - **Technical Scope:**
-  - Add CLI entry routing in `Launcher` (`--headless`, `--input`, `--watch <dir>`, `--series`, `--preset`, `--non-destructive-edl`).
-  - Run `HybridAutoDetector` -> trim or `.edl` export automatically as new episodes arrive in watched directories, respecting `.massvideocutter/config.json` settings.
+  - Add CLI entry routing in `Launcher` via `CliOptions`, `HeadlessCliRunner`, and `WatchFolderService` (`--headless`, `--input`, `--output`, `--watch <dir>`, `--series`, `--recursive`, `--smart-cut`/`--no-smart-cut`, `--non-destructive-edl`, `--export <format>`, `--delete-source`, `--dry-run`, `--process-existing`, `--settle-ms`).
+  - Run `HybridAutoDetector` -> trim or non-destructive export (`.edl`, `jellyfin-json`, `mkv-chapters`) automatically as new episodes arrive in watched directories, respecting `.massvideocutter/config.json` settings.
 - **Definition of Done:**
   - Running headless CLI on a folder completes batch processing and exits `0` (or stays daemonized cleanly in `--watch` mode) with zero JavaFX toolkit initialization required.
 
-### `v1.7.0` — One-Click Installer (`jpackage`) & GitHub Releases Pipeline
+### `v1.7.0` — One-Click Installer (`jpackage`) & GitHub Releases Pipeline ⏳ Next
 - **Goal:** Eliminate manual Java 23 or FFmpeg setup for end users with a self-contained Windows installer.
 - **Technical Scope:**
   - Configure `jpackage` Maven/GitHub Actions workflow bundling slimmed JRE (`jlink`), app JAR, and portable `ffmpeg.exe`/`ffprobe.exe` into `.msi` / `.exe` installers (plus portable `.zip`).

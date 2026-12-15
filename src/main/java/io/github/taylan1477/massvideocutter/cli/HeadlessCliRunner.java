@@ -7,6 +7,7 @@ import io.github.taylan1477.massvideocutter.core.VolumeAnalyzer;
 import io.github.taylan1477.massvideocutter.core.export.NonDestructiveExporter;
 import io.github.taylan1477.massvideocutter.model.SkipSegment;
 import io.github.taylan1477.massvideocutter.util.AppSettings;
+import io.github.taylan1477.massvideocutter.util.AppVersion;
 import io.github.taylan1477.massvideocutter.util.VideoFormats;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,7 +32,7 @@ import java.util.stream.Stream;
  */
 public class HeadlessCliRunner {
 
-    public static final String APP_VERSION = "1.6.0";
+    public static final String APP_VERSION = AppVersion.CURRENT;
     private static final Logger logger = LoggerFactory.getLogger(HeadlessCliRunner.class);
     private static final Pattern GENERATED_SUFFIX_PATTERN = Pattern.compile(".*_(cut|trimmed)(_\\d+)?$");
 

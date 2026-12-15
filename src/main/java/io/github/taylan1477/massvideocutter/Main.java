@@ -1,6 +1,7 @@
 package io.github.taylan1477.massvideocutter;
 
 import io.github.taylan1477.massvideocutter.core.ffmpeg.FFmpegWrapper;
+import io.github.taylan1477.massvideocutter.util.AppVersion;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
@@ -41,7 +42,13 @@ public class Main extends Application {
         });
 
         Parent root = FXMLLoader.load(Objects.requireNonNull(getClass().getResource("/io/github/taylan1477/massvideocutter/menu.fxml")));
-        primaryStage.setTitle("MassVCutter v1.0.0");
+        primaryStage.setTitle(AppVersion.DISPLAY_TITLE);
+        try (var iconStream = getClass().getResourceAsStream("/io/github/taylan1477/massvideocutter/images/app-icon.png")) {
+            if (iconStream != null) {
+                primaryStage.getIcons().add(new javafx.scene.image.Image(iconStream));
+            }
+        } catch (Exception ignored) {
+        }
 
         // Create scene
         Scene scene = new Scene(root);
@@ -52,7 +59,7 @@ public class Main extends Application {
         primaryStage.setScene(scene);
         primaryStage.show();
 
-        logger.info("MassVCutter v1.0.0 started successfully");
+        logger.info("{} started successfully", AppVersion.DISPLAY_TITLE);
 
         // Check FFmpeg availability after UI is shown
         checkFFmpegAvailability();

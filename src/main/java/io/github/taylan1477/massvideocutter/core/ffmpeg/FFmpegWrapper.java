@@ -2,6 +2,7 @@ package io.github.taylan1477.massvideocutter.core.ffmpeg;
 
 import io.github.taylan1477.massvideocutter.core.ffmpeg.command.CompositeCommandBuilder;
 import io.github.taylan1477.massvideocutter.core.ffmpeg.command.FFmpegCommandBuilder;
+import io.github.taylan1477.massvideocutter.util.FFmpegBinaryLoader;
 import io.github.taylan1477.massvideocutter.util.VideoFormats;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,27 +17,23 @@ import java.util.concurrent.TimeUnit;
 public class FFmpegWrapper {
 
     private static final Logger logger = LoggerFactory.getLogger(FFmpegWrapper.class);
-    private static final String FFMPEG_PATH = "C:/Projeler/HelperTools/ffmpeg-7.1.1/bin/ffmpeg.exe";
     private static final long PROCESS_TIMEOUT_MINUTES = 10;
 
-    public static String getExecutablePath() { return FFMPEG_PATH; }
+    public static String getExecutablePath() {
+        return FFmpegBinaryLoader.getFfmpegPath();
+    }
 
     public static String getFfprobePath() {
-        if (FFMPEG_PATH.endsWith("ffmpeg.exe")) {
-            return FFMPEG_PATH.substring(0, FFMPEG_PATH.length() - "ffmpeg.exe".length()) + "ffprobe.exe";
-        }
-        if (FFMPEG_PATH.endsWith("ffmpeg")) {
-            return FFMPEG_PATH.substring(0, FFMPEG_PATH.length() - "ffmpeg".length()) + "ffprobe";
-        }
-        return "ffprobe";
+        return FFmpegBinaryLoader.getFfprobePath();
     }
 
     /**
      * Check if FFmpeg is available and executable.
      */
     public static boolean isAvailable() {
+        String executable = getExecutablePath();
         try {
-            Process process = new ProcessBuilder(FFMPEG_PATH, "-version")
+            Process process = new ProcessBuilder(executable, "-version")
                     .redirectErrorStream(true)
                     .start();
             boolean finished = process.waitFor(5, TimeUnit.SECONDS);
@@ -46,7 +43,7 @@ public class FFmpegWrapper {
             }
             return process.exitValue() == 0;
         } catch (Exception e) {
-            logger.debug("FFmpeg not available at: {}", FFMPEG_PATH);
+            logger.debug("FFmpeg not available at: {}", executable);
             return false;
         }
     }
@@ -70,7 +67,7 @@ public class FFmpegWrapper {
         }
 
         for (List<String> command : commandList) {
-            command.set(0, FFMPEG_PATH);
+            command.set(0, getExecutablePath());
             logger.info("Running command: {}", command);
 
             ProcessBuilder processBuilder = new ProcessBuilder(command);
@@ -120,7 +117,7 @@ public class FFmpegWrapper {
                                         double silenceThreshold,
                                         double minSilenceDuration) throws IOException {
         List<String> cmd = List.of(
-                FFMPEG_PATH,
+                getExecutablePath(),
                 "-i", inputPath,
                 "-af", String.format(Locale.US, "silencedetect=n=%sdB:d=%f",
                         silenceThreshold, minSilenceDuration),

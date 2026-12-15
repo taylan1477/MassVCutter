@@ -41,14 +41,18 @@ public class ChapterDetector {
 
     public record ChapterEntry(String title, double startSeconds, double endSeconds) {}
 
-    private final String ffprobePath;
+    private final String explicitFfprobePath;
 
     public ChapterDetector() {
-        this(FFmpegWrapper.getFfprobePath());
+        this(null);
     }
 
     public ChapterDetector(String ffprobePath) {
-        this.ffprobePath = (ffprobePath != null && !ffprobePath.isBlank()) ? ffprobePath : "ffprobe";
+        this.explicitFfprobePath = (ffprobePath != null && !ffprobePath.isBlank()) ? ffprobePath.trim() : null;
+    }
+
+    private String resolveFfprobePath() {
+        return explicitFfprobePath != null ? explicitFfprobePath : FFmpegWrapper.getFfprobePath();
     }
 
     public static List<String> buildProbeChaptersCommand(String ffprobePath, String videoPath) {
@@ -69,7 +73,7 @@ public class ChapterDetector {
 
         try {
             ProcessBuilder pb = new ProcessBuilder(
-                    buildProbeChaptersCommand(ffprobePath, videoFile.getAbsolutePath()));
+                    buildProbeChaptersCommand(resolveFfprobePath(), videoFile.getAbsolutePath()));
             pb.redirectErrorStream(false);
             pb.redirectError(ProcessBuilder.Redirect.DISCARD);
 

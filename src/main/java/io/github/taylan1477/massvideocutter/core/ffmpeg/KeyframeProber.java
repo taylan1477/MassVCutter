@@ -42,16 +42,18 @@ public class KeyframeProber {
             boolean hasSubtitles
     ) {}
 
-    private final String ffprobePath;
+    private final String explicitFfprobePath;
 
     public KeyframeProber() {
-        this(FFmpegWrapper.getFfprobePath());
+        this(null);
     }
 
     public KeyframeProber(String ffprobePath) {
-        this.ffprobePath = (ffprobePath != null && !ffprobePath.isBlank())
-                ? ffprobePath
-                : FFmpegWrapper.getFfprobePath();
+        this.explicitFfprobePath = (ffprobePath != null && !ffprobePath.isBlank()) ? ffprobePath.trim() : null;
+    }
+
+    private String resolveFfprobePath() {
+        return explicitFfprobePath != null ? explicitFfprobePath : FFmpegWrapper.getFfprobePath();
     }
 
     /**
@@ -62,7 +64,7 @@ public class KeyframeProber {
             return Optional.empty();
         }
         List<String> cmd = List.of(
-                ffprobePath,
+                resolveFfprobePath(),
                 "-v", "error",
                 "-show_streams",
                 "-of", "json",
@@ -188,7 +190,7 @@ public class KeyframeProber {
         String interval = String.format(Locale.US, "%.3f%%+%.3f", probeStart, probeDuration);
 
         List<String> cmd = List.of(
-                ffprobePath,
+                resolveFfprobePath(),
                 "-v", "error",
                 "-select_streams", "v:0",
                 "-show_entries", "packet=pts_time,dts_time,flags",

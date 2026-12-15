@@ -42,20 +42,22 @@ public class SmartCutEngine {
         }
     }
 
-    private final String ffmpegPath;
+    private final String explicitFfmpegPath;
     private final KeyframeProber prober;
     private final MultiSegmentCutter fallbackCutter;
 
     public SmartCutEngine() {
-        this(FFmpegWrapper.getExecutablePath(), new KeyframeProber(), new MultiSegmentCutter());
+        this(null, new KeyframeProber(), new MultiSegmentCutter());
     }
 
     public SmartCutEngine(String ffmpegPath, KeyframeProber prober, MultiSegmentCutter fallbackCutter) {
-        this.ffmpegPath = (ffmpegPath != null && !ffmpegPath.isBlank())
-                ? ffmpegPath
-                : FFmpegWrapper.getExecutablePath();
+        this.explicitFfmpegPath = (ffmpegPath != null && !ffmpegPath.isBlank()) ? ffmpegPath.trim() : null;
         this.prober = prober != null ? prober : new KeyframeProber();
-        this.fallbackCutter = fallbackCutter != null ? fallbackCutter : new MultiSegmentCutter(this.ffmpegPath);
+        this.fallbackCutter = fallbackCutter != null ? fallbackCutter : new MultiSegmentCutter(this.explicitFfmpegPath);
+    }
+
+    private String resolveFfmpegPath() {
+        return explicitFfmpegPath != null ? explicitFfmpegPath : FFmpegWrapper.getExecutablePath();
     }
 
     /**
@@ -368,11 +370,12 @@ public class SmartCutEngine {
             return false;
         }
 
+        String ffmpeg = resolveFfmpegPath();
         if (pieces.size() == 1) {
             CutPiece single = pieces.get(0);
             List<String> cmd = single.mode() == CutMode.REENCODE
-                    ? buildReencodeBoundaryCommand(ffmpegPath, inputPath, outputPath, single.startSec(), single.endSec(), profile)
-                    : buildCopySliceCommand(ffmpegPath, inputPath, outputPath, single.startSec(), single.endSec(), profile);
+                    ? buildReencodeBoundaryCommand(ffmpeg, inputPath, outputPath, single.startSec(), single.endSec(), profile)
+                    : buildCopySliceCommand(ffmpeg, inputPath, outputPath, single.startSec(), single.endSec(), profile);
             logger.info("Smart Cut single piece ({}) [{}-{}] -> {}", single.mode(), single.startSec(), single.endSec(), outputPath);
             return runCommand(cmd);
         }
@@ -394,8 +397,8 @@ public class SmartCutEngine {
                 String partPathStr = partPath.toAbsolutePath().toString();
 
                 List<String> cmd = piece.mode() == CutMode.REENCODE
-                        ? buildReencodeBoundaryCommand(ffmpegPath, inputPath, partPathStr, piece.startSec(), piece.endSec(), profile)
-                        : buildCopySliceCommand(ffmpegPath, inputPath, partPathStr, piece.startSec(), piece.endSec(), profile);
+                        ? buildReencodeBoundaryCommand(ffmpeg, inputPath, partPathStr, piece.startSec(), piece.endSec(), profile)
+                        : buildCopySliceCommand(ffmpeg, inputPath, partPathStr, piece.startSec(), piece.endSec(), profile);
 
                 boolean ok = runCommand(cmd);
                 if (!ok || !Files.exists(partPath) || Files.size(partPath) == 0) {
@@ -409,7 +412,7 @@ public class SmartCutEngine {
             Files.writeString(listFile, MultiSegmentCutter.formatConcatListFile(partPaths), StandardCharsets.UTF_8);
 
             boolean merged = runCommand(
-                    MultiSegmentCutter.buildConcatCommand(ffmpegPath, listFile.toAbsolutePath().toString(), outputPath));
+                    MultiSegmentCutter.buildConcatCommand(ffmpeg, listFile.toAbsolutePath().toString(), outputPath));
             if (!merged) {
                 logger.error("Smart Cut concat failed for {}", outputPath);
                 return false;

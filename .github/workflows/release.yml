@@ -1,0 +1,104 @@
+name: Release Windows Installer
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version without leading v (e.g. 1.7.0)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '23'
+          cache: maven
+
+      - name: Resolve release version
+        id: meta
+        shell: pwsh
+        run: |
+          $ver = "${{ inputs.version }}"
+          if (-not $ver -and "${{ github.ref_type }}" -eq "tag") {
+            $ver = "${{ github.ref_name }}".TrimStart('v')
+          }
+          if (-not $ver) {
+            [xml]$pom = Get-Content pom.xml
+            $ver = $pom.project.version
+          }
+          Write-Output "version=$ver" >> $env:GITHUB_OUTPUT
+
+      - name: Ensure WiX Toolset is installed
+        shell: pwsh
+        run: |
+          if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue) -and -not (Get-Command wix.exe -ErrorAction SilentlyContinue)) {
+            choco install wixtoolset -y --no-progress
+            $env:PATH += ";C:\Program Files (x86)\WiX Toolset v3.11\bin;C:\Program Files (x86)\WiX Toolset v3.14\bin"
+            [Environment]::SetEnvironmentVariable("PATH", $env:PATH, "Process")
+            echo "C:\Program Files (x86)\WiX Toolset v3.11\bin" >> $env:GITHUB_PATH
+            echo "C:\Program Files (x86)\WiX Toolset v3.14\bin" >> $env:GITHUB_PATH
+          }
+          if (Get-Command candle.exe -ErrorAction SilentlyContinue) { candle.exe -? | Select-Object -First 2 }
+          elseif (Get-Command wix.exe -ErrorAction SilentlyContinue) { wix.exe --version }
+          else { throw "WiX Toolset could not be initialized." }
+
+      - name: Download & verify portable FFmpeg/FFprobe
+        shell: pwsh
+        run: |
+          $ffmpegZip = "$env:RUNNER_TEMP\ffmpeg-essentials.zip"
+          $ffmpegExtract = "$env:RUNNER_TEMP\ffmpeg-extract"
+          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $ffmpegZip
+          Expand-Archive -Path $ffmpegZip -DestinationPath $ffmpegExtract -Force
+          $binSrc = Get-ChildItem -Path $ffmpegExtract -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1 -ExpandProperty DirectoryName
+          if (-not $binSrc) { throw "ffmpeg.exe missing from downloaded archive" }
+          New-Item -ItemType Directory -Path "target\ffmpeg-bundle\bin" -Force | Out-Null
+          Copy-Item (Join-Path $binSrc "ffmpeg.exe") -Destination "target\ffmpeg-bundle\bin\" -Force
+          Copy-Item (Join-Path $binSrc "ffprobe.exe") -Destination "target\ffmpeg-bundle\bin\" -Force
+          & "target\ffmpeg-bundle\bin\ffmpeg.exe" -version | Select-Object -First 1
+          & "target\ffmpeg-bundle\bin\ffprobe.exe" -version | Select-Object -First 1
+
+      - name: Build Windows MSI & Portable ZIP via jpackage
+        shell: pwsh
+        run: |
+          pwsh -File scripts/build-windows-package.ps1 -Version "${{ steps.meta.outputs.version }}" -FfmpegBinDir "target\ffmpeg-bundle\bin" -OutputDir "dist"
+
+      - name: Smoke-test packaged launchers in clean PATH
+        shell: pwsh
+        run: |
+          $appDir = Resolve-Path "target\jpackage-out\MassVideoCutter"
+          $mvcExe = Join-Path $appDir "mvc.exe"
+          $guiExe = Join-Path $appDir "MassVideoCutter.exe"
+          if (-not (Test-Path $guiExe)) { throw "Missing MassVideoCutter.exe" }
+          if (-not (Test-Path $mvcExe)) { throw "Missing mvc.exe" }
+          $savedPath = $env:PATH
+          try {
+            $env:PATH = "C:\Windows\System32;C:\Windows"
+            & $mvcExe --version
+            if ($LASTEXITCODE -ne 0) { throw "mvc.exe --version failed in isolated PATH" }
+            & $mvcExe --help | Select-Object -First 5
+            if ($LASTEXITCODE -ne 0) { throw "mvc.exe --help failed in isolated PATH" }
+          } finally {
+            $env:PATH = $savedPath
+          }
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/*.msi
+            dist/*.zip
+            dist/SHA256SUMS.txt
