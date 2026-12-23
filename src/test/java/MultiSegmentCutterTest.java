@@ -7,6 +7,7 @@ import io.github.taylan1477.massvideocutter.model.EpisodeTrim;
 import io.github.taylan1477.massvideocutter.model.SkipSegment;
 import io.github.taylan1477.massvideocutter.model.SkipSegment.SegmentType;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -76,7 +77,7 @@ class MultiSegmentCutterTest {
     }
 
     @Test
-    void buildSliceAndConcatCommands_followOpenaMontageBestPractices() {
+    void buildSliceAndConcatCommands_followOpenaMontageBestPractices(@TempDir Path tempDir) {
         List<String> sliceCmd = MultiSegmentCutter.buildSliceCommand(
                 "ffmpeg", "ep1.mkv", "part_0.mkv", 180.5, 1300.0);
 
@@ -97,10 +98,15 @@ class MultiSegmentCutterTest {
         assertTrue(concatCmd.contains("-c") && "copy".equals(concatCmd.get(concatCmd.indexOf("-c") + 1)));
 
         String listBody = MultiSegmentCutter.formatConcatListFile(
-                List.of(Path.of("C:\\tmp\\a's_part_0.mkv"), Path.of("C:\\tmp\\part_1.mkv")));
-        assertTrue(listBody.contains("file '"));
+                List.of(tempDir.resolve("a's_part_0.mkv"), tempDir.resolve("part_1.mkv")));
+        assertTrue(listBody.contains("file 'a'\\''s_part_0.mkv'"));
+        assertTrue(listBody.contains("file 'part_1.mkv'"));
         assertFalse(listBody.contains("\\a"));
-        assertTrue(listBody.contains("'\\''"));
+
+        String crossDirList = MultiSegmentCutter.formatConcatListFile(
+                List.of(tempDir.resolve("sub1").resolve("a's_part_0.mkv"), tempDir.resolve("sub2").resolve("part_1.mkv")));
+        assertFalse(crossDirList.contains("\\a"));
+        assertTrue(crossDirList.contains("/sub1/"));
         assertThrows(IllegalArgumentException.class, () ->
                 MultiSegmentCutter.formatConcatListFile(List.of(Path.of("evil\nfile 'http://x'"), Path.of("part_1.mkv"))));
     }
